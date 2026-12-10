@@ -29,8 +29,10 @@
 <div class="crown-page-head">
     <h1 class="section-title">@Model.Title</h1>
     <div class="crown-page-head-actions">
+        <partial name="_BrigadeRatingSectionTabs" model='("inspections", Model.Period, Model.From, Model.To, Model.Year, Model.Month)' />
         @if (Model.CanEnter)
         {
+            <a class="btn btn-outline-primary btn-sm" href="/brigade-rating/inspections/@Model.Kind/import" title="xlsx с сопоставлением столбцов">Импорт</a>
             <a class="btn btn-success btn-sm crown-head-icon-btn" href="@Model.AddUrl" title="Добавить проверку @Model.Title" aria-label="Добавить проверку @Model.Title">+</a>
         }
         <a class="btn btn-outline-secondary btn-sm" href="/brigade-rating">К рейтингу</a>

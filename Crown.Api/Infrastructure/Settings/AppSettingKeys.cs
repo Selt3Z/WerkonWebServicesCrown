@@ -28,6 +28,9 @@ public static class AppSettingKeys
 
     public const string ListPageSize = "ListPageSize";
 
+    /// <summary>Макс. размер одного вложения UI (мегабайты).</summary>
+    public const string MaxAttachmentFileMb = "MaxAttachmentFileMb";
+
     /// <summary>Утреннее окно подачи плановых заявок бригадой (TimeOnly HH:mm).</summary>
     public const string BrigadeMorningWindowStart = "BrigadeMorningWindowStart";
     public const string BrigadeMorningWindowEnd = "BrigadeMorningWindowEnd";

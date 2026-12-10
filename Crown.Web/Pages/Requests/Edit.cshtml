@@ -38,7 +38,7 @@
         </div>
         <div class="mb-2">
             <label class="form-label" asp-for="Input.DueAt">Срок исполнения <span class="crown-req">*</span></label>
-            <input class="form-control" type="datetime-local" asp-for="Input.DueAt" required />
+            <input class="form-control" type="datetime-local" asp-for="Input.DueAt" required min="@Model.DueAtMin" />
         </div>
         <div class="mb-2">
             <label class="form-label">Срочность</label>

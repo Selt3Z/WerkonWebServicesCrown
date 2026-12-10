@@ -1,0 +1,74 @@
+@page "/brigade-rating/brigade/{id:guid}"
+@model BrigadeRatingBrigadeModel
+@{
+    ViewData["Title"] = Model.BrigadeName;
+}
+
+<div class="crown-page-head">
+    <h1 class="section-title">@Model.BrigadeName</h1>
+    <div class="crown-page-head-actions">
+        <a class="btn btn-outline-secondary btn-sm" href="@Model.BackUrl">К рейтингу</a>
+    </div>
+</div>
+
+@if (!string.IsNullOrEmpty(Model.Error))
+{
+    <div class="alert alert-danger">@Model.Error</div>
+}
+else
+{
+    <p class="text-muted mb-3">Период: @Model.PeriodLabel</p>
+
+    @if (Model.Rank is { } r)
+    {
+        <section class="summary-cards summary-cards-grid mb-3">
+            <article class="summary-card">
+                <div class="summary-card-label">Скор</div>
+                <div class="summary-card-value">@r.Score.ToString("0.##")</div>
+            </article>
+            <article class="summary-card">
+                <div class="summary-card-label">Открытые</div>
+                <div class="summary-card-value">@r.UnresolvedClaimCount</div>
+            </article>
+            <article class="summary-card">
+                <div class="summary-card-label">Устранено</div>
+                <div class="summary-card-value">@r.ResolvedClaimCount</div>
+            </article>
+            <article class="summary-card">
+                <div class="summary-card-label">Остановки</div>
+                <div class="summary-card-value">@r.StoppageCount</div>
+            </article>
+            <article class="summary-card">
+                <div class="summary-card-label">Проверки</div>
+                <div class="summary-card-value">@r.InspectionCount</div>
+            </article>
+            <article class="summary-card">
+                <div class="summary-card-label">Часы</div>
+                <div class="summary-card-value">@r.TotalHours.ToString("0.##")</div>
+            </article>
+            <article class="summary-card">
+                <div class="summary-card-label">Штрафы</div>
+                <div class="summary-card-value">@r.PenaltyCount <span class="text-muted" style="font-size:0.75em">(@r.PenaltyHours.ToString("0.##") ч)</span></div>
+            </article>
+        </section>
+        @if (!string.IsNullOrWhiteSpace(r.MasterName))
+        {
+            <p class="text-muted mb-3">Мастер: @r.MasterName</p>
+        }
+    }
+    else
+    {
+        <p class="text-muted mb-3">За выбранный период по бригаде в рейтинге нет строк — всё равно можно открыть списки.</p>
+    }
+
+    <section class="entity-panel">
+        <h2 class="section-title">Разделы</h2>
+        <p class="text-muted small mb-2">Фильтр по этой бригаде и периоду рейтинга.</p>
+        <div class="d-flex flex-wrap gap-2">
+            <a class="btn btn-outline-primary" href="@Model.StoppagesUrl">Остановки</a>
+            <a class="btn btn-outline-primary" href="@Model.InspectionsUrl">Проверки</a>
+            <a class="btn btn-outline-primary" href="@Model.PpkUrl">ППК</a>
+            <a class="btn btn-outline-primary" href="@Model.SupervisorSummaryUrl">Сводка СВ</a>
+        </div>
+    </section>
+}

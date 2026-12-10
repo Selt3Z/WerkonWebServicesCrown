@@ -16,14 +16,14 @@ public sealed class BrigadeRatingInspectionsModel : PageModel
         || User.FindFirst(CrownAuthHandler.CanViewBrigadeRatingClaim)?.Value == "1"
         || User.FindFirst(CrownAuthHandler.CanOperateBrigadeRatingClaim)?.Value == "1";
 
-    public async Task<IActionResult> OnGetAsync()
+    public IActionResult OnGet()
     {
         if (!CanAccess)
         {
             return Forbid();
         }
 
-        return Page();
+        return Redirect("/brigade-rating/inspections/supervising");
     }
 
     public static string ListPath(BrigadeInspectionKind kind) => kind switch

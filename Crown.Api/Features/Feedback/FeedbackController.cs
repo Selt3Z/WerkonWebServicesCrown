@@ -4,6 +4,7 @@ using Crown.Domain.Entities;
 using Crown.Infrastructure.Attachments;
 using Crown.Infrastructure.Identity;
 using Crown.Infrastructure.Persistence;
+using Crown.Infrastructure.Settings;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
@@ -17,7 +18,8 @@ namespace Crown.Features.Feedback;
 public sealed class FeedbackController(
     AppDbContext db,
     UserManager<ApplicationUser> users,
-    AttachmentStorageService attachments) : ControllerBase
+    AttachmentStorageService attachments,
+    AppSettingsService settings) : ControllerBase
 {
     private const int MaxBodyLength = 8000;
     private const int MaxSectionKeyLength = 64;
@@ -59,24 +61,104 @@ public sealed class FeedbackController(
             sectionLabel = null;
         }
 
+        var now = DateTimeOffset.UtcNow;
+        var displayName = UserDisplay.Format(user);
         var entity = new FeedbackReport
         {
             Id = Guid.NewGuid(),
-            CreatedAt = DateTimeOffset.UtcNow,
+            CreatedAt = now,
+            LastActivityAt = now,
+            AwaitingStaff = true,
             UserId = userId.Value,
-            DisplayName = UserDisplay.Format(user),
+            DisplayName = displayName,
             SectionKey = sectionKey,
             SectionLabel = sectionLabel,
             Body = body
         };
+        entity.Messages.Add(new FeedbackMessage
+        {
+            Id = Guid.NewGuid(),
+            FeedbackReportId = entity.Id,
+            CreatedAt = now,
+            AuthorUserId = userId.Value,
+            AuthorDisplayName = displayName,
+            IsStaff = false,
+            Body = body
+        });
         db.FeedbackReports.Add(entity);
         await db.SaveChangesAsync(cancellationToken);
 
         return CreatedAtAction(nameof(GetById), new { id = entity.Id }, MapDetail(entity));
     }
 
+    [HttpPost("{id:guid}/replies")]
+    public async Task<ActionResult<FeedbackDetailResponse>> Reply(
+        Guid id,
+        [FromBody] CreateFeedbackReplyRequest request,
+        CancellationToken cancellationToken)
+    {
+        var userId = GetUserId();
+        if (userId is null)
+        {
+            return Unauthorized();
+        }
+
+        var body = (request.Body ?? string.Empty).Trim();
+        if (body.Length == 0)
+        {
+            return BadRequest(new { error = "body_required", message = "Укажите текст ответа." });
+        }
+
+        if (body.Length > MaxBodyLength)
+        {
+            return BadRequest(new { error = "body_too_long", message = $"Текст длиннее {MaxBodyLength} символов." });
+        }
+
+        var report = await db.FeedbackReports
+            .Include(x => x.Attachments)
+            .Include(x => x.Messages)
+            .SingleOrDefaultAsync(x => x.Id == id, cancellationToken);
+        if (report is null)
+        {
+            return NotFound();
+        }
+
+        var isAdmin = User.IsInRole(AppRoles.Administrator);
+        var isAuthor = report.UserId == userId.Value;
+        if (!isAuthor && !isAdmin)
+        {
+            return Forbid();
+        }
+
+        var user = await users.Users.AsNoTracking()
+            .SingleOrDefaultAsync(x => x.Id == userId.Value, cancellationToken);
+        if (user is null)
+        {
+            return Unauthorized();
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        report.Messages.Add(new FeedbackMessage
+        {
+            Id = Guid.NewGuid(),
+            FeedbackReportId = report.Id,
+            CreatedAt = now,
+            AuthorUserId = userId.Value,
+            AuthorDisplayName = UserDisplay.Format(user),
+            IsStaff = isAdmin,
+            Body = body
+        });
+        report.LastActivityAt = now;
+        // Админ ответил → ждём пользователя; пользователь → ждём поддержку.
+        report.AwaitingStaff = !isAdmin;
+        await db.SaveChangesAsync(cancellationToken);
+
+        return Ok(MapDetail(report));
+    }
+
     [HttpPost("{id:guid}/attachments")]
-    [RequestSizeLimit(25_000_000)]
+    [RequestSizeLimit(AttachmentStorageOptions.HardRequestBodyBytes)]
+    [RequestFormLimits(MultipartBodyLengthLimit = AttachmentStorageOptions.HardRequestBodyBytes)]
     public async Task<ActionResult<FeedbackAttachmentResponse>> UploadAttachment(
         Guid id,
         IFormFile file,
@@ -106,9 +188,15 @@ public sealed class FeedbackController(
             return BadRequest(new { error = "file_required", message = "Файл не передан." });
         }
 
-        if (file.Length > attachments.MaxFileBytes)
+        var maxBytes = await settings.GetMaxAttachmentFileBytesAsync(cancellationToken);
+        if (file.Length > maxBytes)
         {
-            return BadRequest(new { error = "file_too_large", message = "Файл слишком большой." });
+            var maxMb = await settings.GetMaxAttachmentFileMbAsync(cancellationToken);
+            return BadRequest(new
+            {
+                error = "file_too_large",
+                message = $"Файл слишком большой (макс. {maxMb} МБ)."
+            });
         }
 
         await using var stream = file.OpenReadStream();
@@ -154,52 +242,156 @@ public sealed class FeedbackController(
             query = query.Where(x =>
                 EF.Functions.ILike(x.DisplayName, like)
                 || EF.Functions.ILike(x.Body, like)
+                || x.Messages.Any(m => EF.Functions.ILike(m.Body, like))
                 || (x.SectionLabel != null && EF.Functions.ILike(x.SectionLabel, like)));
         }
 
         var rows = await query
-            .OrderByDescending(x => x.CreatedAt)
-            .Select(x => new FeedbackListItemResponse
+            .OrderByDescending(x => x.LastActivityAt)
+            .Select(x => new
             {
-                Id = x.Id,
-                CreatedAt = x.CreatedAt,
-                UserId = x.UserId,
-                DisplayName = x.DisplayName,
-                SectionKey = x.SectionKey,
-                SectionLabel = x.SectionLabel,
-                BodyPreview = x.Body.Length > 160 ? x.Body.Substring(0, 160) + "…" : x.Body,
-                AttachmentCount = x.Attachments.Count
+                x.Id,
+                x.CreatedAt,
+                x.LastActivityAt,
+                x.AwaitingStaff,
+                x.UserId,
+                x.DisplayName,
+                x.SectionKey,
+                x.SectionLabel,
+                x.Body,
+                LastBody = x.Messages
+                    .OrderByDescending(m => m.CreatedAt)
+                    .Select(m => m.Body)
+                    .FirstOrDefault(),
+                AttachmentCount = x.Attachments.Count,
+                MessageCount = x.Messages.Count,
+                HasStaffReply = x.Messages.Any(m => m.IsStaff)
             })
             .Take(200)
             .ToListAsync(cancellationToken);
 
-        return Ok(rows);
+        return Ok(rows.Select(x => new FeedbackListItemResponse
+        {
+            Id = x.Id,
+            CreatedAt = x.CreatedAt,
+            LastActivityAt = x.LastActivityAt,
+            AwaitingStaff = x.AwaitingStaff,
+            UserId = x.UserId,
+            DisplayName = x.DisplayName,
+            SectionKey = x.SectionKey,
+            SectionLabel = x.SectionLabel,
+            BodyPreview = Preview(x.LastBody ?? x.Body),
+            AttachmentCount = x.AttachmentCount,
+            MessageCount = x.MessageCount,
+            HasStaffReply = x.HasStaffReply
+        }).ToList());
+    }
+
+    /// <summary>Обращения текущего пользователя (не админский список).</summary>
+    [HttpGet("mine")]
+    public async Task<ActionResult<List<FeedbackListItemResponse>>> ListMine(
+        CancellationToken cancellationToken = default)
+    {
+        var userId = GetUserId();
+        if (userId is null)
+        {
+            return Unauthorized();
+        }
+
+        var rows = await db.FeedbackReports.AsNoTracking()
+            .Where(x => x.UserId == userId.Value)
+            .OrderByDescending(x => x.LastActivityAt)
+            .Select(x => new
+            {
+                x.Id,
+                x.CreatedAt,
+                x.LastActivityAt,
+                x.AwaitingStaff,
+                x.UserId,
+                x.DisplayName,
+                x.SectionKey,
+                x.SectionLabel,
+                x.Body,
+                LastBody = x.Messages
+                    .OrderByDescending(m => m.CreatedAt)
+                    .Select(m => m.Body)
+                    .FirstOrDefault(),
+                AttachmentCount = x.Attachments.Count,
+                MessageCount = x.Messages.Count,
+                HasStaffReply = x.Messages.Any(m => m.IsStaff)
+            })
+            .Take(100)
+            .ToListAsync(cancellationToken);
+
+        return Ok(rows.Select(x => new FeedbackListItemResponse
+        {
+            Id = x.Id,
+            CreatedAt = x.CreatedAt,
+            LastActivityAt = x.LastActivityAt,
+            AwaitingStaff = x.AwaitingStaff,
+            UserId = x.UserId,
+            DisplayName = x.DisplayName,
+            SectionKey = x.SectionKey,
+            SectionLabel = x.SectionLabel,
+            BodyPreview = Preview(x.LastBody ?? x.Body),
+            AttachmentCount = x.AttachmentCount,
+            MessageCount = x.MessageCount,
+            HasStaffReply = x.HasStaffReply
+        }).ToList());
     }
 
     [HttpGet("{id:guid}")]
-    [Authorize(Roles = AppRoles.Administrator)]
     public async Task<ActionResult<FeedbackDetailResponse>> GetById(
         Guid id,
         CancellationToken cancellationToken)
     {
+        var userId = GetUserId();
+        if (userId is null)
+        {
+            return Unauthorized();
+        }
+
         var entity = await db.FeedbackReports.AsNoTracking()
             .Include(x => x.Attachments)
+            .Include(x => x.Messages)
             .SingleOrDefaultAsync(x => x.Id == id, cancellationToken);
         if (entity is null)
         {
             return NotFound();
         }
 
+        if (entity.UserId != userId.Value && !User.IsInRole(AppRoles.Administrator))
+        {
+            return Forbid();
+        }
+
         return Ok(MapDetail(entity));
     }
 
     [HttpGet("{id:guid}/attachments/{attachmentId:guid}")]
-    [Authorize(Roles = AppRoles.Administrator)]
     public async Task<IActionResult> DownloadAttachment(
         Guid id,
         Guid attachmentId,
         CancellationToken cancellationToken)
     {
+        var userId = GetUserId();
+        if (userId is null)
+        {
+            return Unauthorized();
+        }
+
+        var report = await db.FeedbackReports.AsNoTracking()
+            .SingleOrDefaultAsync(x => x.Id == id, cancellationToken);
+        if (report is null)
+        {
+            return NotFound();
+        }
+
+        if (report.UserId != userId.Value && !User.IsInRole(AppRoles.Administrator))
+        {
+            return Forbid();
+        }
+
         var attachment = await db.FeedbackAttachments.AsNoTracking()
             .SingleOrDefaultAsync(
                 x => x.Id == attachmentId && x.FeedbackReportId == id,
@@ -222,6 +414,8 @@ public sealed class FeedbackController(
     {
         Id = entity.Id,
         CreatedAt = entity.CreatedAt,
+        LastActivityAt = entity.LastActivityAt,
+        AwaitingStaff = entity.AwaitingStaff,
         UserId = entity.UserId,
         DisplayName = entity.DisplayName,
         SectionKey = entity.SectionKey,
@@ -236,8 +430,26 @@ public sealed class FeedbackController(
                 ContentType = a.ContentType,
                 SizeBytes = a.SizeBytes
             })
+            .ToList(),
+        Messages = entity.Messages
+            .OrderBy(m => m.CreatedAt)
+            .Select(m => new FeedbackMessageResponse
+            {
+                Id = m.Id,
+                CreatedAt = m.CreatedAt,
+                AuthorUserId = m.AuthorUserId,
+                AuthorDisplayName = m.AuthorDisplayName,
+                IsStaff = m.IsStaff,
+                Body = m.Body
+            })
             .ToList()
     };
+
+    private static string Preview(string text)
+    {
+        var t = (text ?? string.Empty).Trim();
+        return t.Length > 160 ? t[..160] + "…" : t;
+    }
 
     private static string? NormalizeOptional(string? value, int maxLen)
     {

@@ -51,6 +51,7 @@ public sealed class CurrentUserResponse
     public bool CanViewSpecialVehicles { get; set; }
     public bool CanViewWarehouse { get; set; }
     public bool CanViewSummary { get; set; }
+    public bool CanViewAllRequests { get; set; }
     public bool CanViewBrigadeRating { get; set; }
     public bool CanOperateBrigadeRating { get; set; }
     public bool DocumentationEnabled { get; set; }
@@ -621,6 +622,7 @@ public sealed class DepartmentPermissionUser
     public bool CanViewSpecialVehicles { get; set; }
     public bool CanViewWarehouse { get; set; }
     public bool CanViewSummary { get; set; }
+    public bool CanViewAllRequests { get; set; }
     public bool CanViewBrigadeRating { get; set; }
     public bool CanOperateBrigadeRating { get; set; }
     public bool DocumentationEnabled { get; set; }
@@ -641,6 +643,7 @@ public sealed class DepartmentPermissionUserToggle
     public bool CanViewSpecialVehicles { get; set; }
     public bool CanViewWarehouse { get; set; }
     public bool CanViewSummary { get; set; }
+    public bool CanViewAllRequests { get; set; }
     public bool CanViewBrigadeRating { get; set; }
     public bool CanOperateBrigadeRating { get; set; }
     public bool DocumentationEnabled { get; set; }
@@ -859,6 +862,7 @@ public class BrigadeInspectionListItem
     public string? FixReportText { get; set; }
     public Guid? FixResponsiblePersonId { get; set; }
     public string? FixResponsibleName { get; set; }
+    public bool IsUpp { get; set; }
     public string? Notes { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset? UpdatedAt { get; set; }
@@ -915,6 +919,7 @@ public sealed class SaveBrigadeInspectionRequest
     public string? FixReportText { get; set; }
     public Guid? FixResponsiblePersonId { get; set; }
     public string? FixResponsibleName { get; set; }
+    public bool IsUpp { get; set; }
     public string? Notes { get; set; }
     public List<SaveInspectionRemarkRequest> Remarks { get; set; } = [];
 }
@@ -1002,6 +1007,10 @@ public sealed class BrigadeRankItem
     public int UnresolvedRemarkCount { get; set; }
     public int ClaimCount { get; set; }
     public int UnresolvedClaimCount { get; set; }
+    public int ResolvedClaimCount { get; set; }
+    public int InspectionCount { get; set; }
+    public int PenaltyCount { get; set; }
+    public decimal PenaltyHours { get; set; }
     public decimal TotalHours { get; set; }
     public decimal Score { get; set; }
 }
@@ -1072,6 +1081,8 @@ public sealed class SpreadsheetImportCommitRequest
     public int? StopPointColumn { get; set; }
     public int? HasExplanationColumn { get; set; }
     public int? FixDateColumn { get; set; }
+    public int? FixReportColumn { get; set; }
+    public int? FixResponsibleColumn { get; set; }
 }
 
 public sealed class SpreadsheetImportCommitResult
@@ -1086,6 +1097,117 @@ public sealed class SpreadsheetImportRowError
 {
     public int RowNumber { get; set; }
     public string Code { get; set; } = string.Empty;
+}
+
+// ---------- Сводка супервайзера ----------
+
+public sealed class SupervisorViolationItem
+{
+    public Guid Id { get; set; }
+    public Guid? ActItemId { get; set; }
+    public string ViolationTypeText { get; set; } = string.Empty;
+    public bool IsManual { get; set; }
+    public string? Description { get; set; }
+    public string? MeasuresTaken { get; set; }
+    public decimal StopHours { get; set; }
+    public decimal PenaltyHours { get; set; }
+    public string? FixProposal { get; set; }
+    public string? Note { get; set; }
+    public int SortOrder { get; set; }
+}
+
+public class SupervisorVisitListItem
+{
+    public Guid Id { get; set; }
+    public Guid BrigadeUserId { get; set; }
+    public string BrigadeName { get; set; } = string.Empty;
+    public string BrigadeNumber { get; set; } = string.Empty;
+    public string WellNumber { get; set; } = string.Empty;
+    public string? OilField { get; set; }
+    public string? Workshop { get; set; }
+    public string? Enterprise { get; set; }
+    public string? RepairCode { get; set; }
+    public string? WorkType { get; set; }
+    public string? WorkDuringVisit { get; set; }
+    public DateOnly VisitDate { get; set; }
+    public TimeOnly? StartedAt { get; set; }
+    public TimeOnly? EndedAt { get; set; }
+    public string SupervisorName { get; set; } = string.Empty;
+    public int ViolationCount { get; set; }
+    public decimal TotalStopHours { get; set; }
+    public decimal TotalPenaltyHours { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+    public DateTimeOffset? UpdatedAt { get; set; }
+}
+
+public sealed class SupervisorVisitDetail : SupervisorVisitListItem
+{
+    public List<SupervisorViolationItem> Violations { get; set; } = [];
+}
+
+public sealed class SupervisorVisitsPage
+{
+    public List<SupervisorVisitListItem> Items { get; set; } = [];
+    public bool HasMore { get; set; }
+    public string Period { get; set; } = "month";
+    public DateOnly PeriodStart { get; set; }
+    public DateOnly PeriodEnd { get; set; }
+    public int EarliestYear { get; set; }
+}
+
+public sealed class SaveSupervisorViolationRequest
+{
+    public Guid? ActItemId { get; set; }
+    public string? ViolationTypeText { get; set; }
+    public bool IsManual { get; set; }
+    public string? Description { get; set; }
+    public string? MeasuresTaken { get; set; }
+    public decimal StopHours { get; set; }
+    public decimal PenaltyHours { get; set; }
+    public string? FixProposal { get; set; }
+    public string? Note { get; set; }
+}
+
+public sealed class SaveSupervisorVisitRequest
+{
+    public Guid BrigadeUserId { get; set; }
+    public string? WellNumber { get; set; }
+    public string? OilField { get; set; }
+    public string? Workshop { get; set; }
+    public string? Enterprise { get; set; }
+    public string? RepairCode { get; set; }
+    public string? WorkType { get; set; }
+    public string? WorkDuringVisit { get; set; }
+    public DateOnly VisitDate { get; set; }
+    public TimeOnly? StartedAt { get; set; }
+    public TimeOnly? EndedAt { get; set; }
+    public string? SupervisorName { get; set; }
+    public List<SaveSupervisorViolationRequest> Violations { get; set; } = [];
+}
+
+public sealed class SupervisorSummaryImportCommitRequest
+{
+    public string FileBase64 { get; set; } = string.Empty;
+    public int? WellNumberColumn { get; set; }
+    public int? OilFieldColumn { get; set; }
+    public int? WorkshopColumn { get; set; }
+    public int? EnterpriseColumn { get; set; }
+    public int? ContractorColumn { get; set; }
+    public int? BrigadeColumn { get; set; }
+    public int? RepairCodeColumn { get; set; }
+    public int? WorkTypeColumn { get; set; }
+    public int? WorkDuringVisitColumn { get; set; }
+    public int? VisitDateColumn { get; set; }
+    public int? StartedAtColumn { get; set; }
+    public int? EndedAtColumn { get; set; }
+    public int? SupervisorColumn { get; set; }
+    public int? ViolationTypeColumn { get; set; }
+    public int? DescriptionColumn { get; set; }
+    public int? MeasuresTakenColumn { get; set; }
+    public int? StopHoursColumn { get; set; }
+    public int? PenaltyHoursColumn { get; set; }
+    public int? FixProposalColumn { get; set; }
+    public int? NoteColumn { get; set; }
 }
 
 public sealed class SaveUserRequest
@@ -1104,24 +1226,41 @@ public sealed class FeedbackListItem
 {
     public Guid Id { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
+    public DateTimeOffset LastActivityAt { get; set; }
+    public bool AwaitingStaff { get; set; }
     public Guid UserId { get; set; }
     public string DisplayName { get; set; } = string.Empty;
     public string? SectionKey { get; set; }
     public string? SectionLabel { get; set; }
     public string BodyPreview { get; set; } = string.Empty;
     public int AttachmentCount { get; set; }
+    public int MessageCount { get; set; }
+    public bool HasStaffReply { get; set; }
 }
 
 public sealed class FeedbackDetail
 {
     public Guid Id { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
+    public DateTimeOffset LastActivityAt { get; set; }
+    public bool AwaitingStaff { get; set; }
     public Guid UserId { get; set; }
     public string DisplayName { get; set; } = string.Empty;
     public string? SectionKey { get; set; }
     public string? SectionLabel { get; set; }
     public string Body { get; set; } = string.Empty;
     public List<FeedbackAttachmentItem> Attachments { get; set; } = [];
+    public List<FeedbackMessageItem> Messages { get; set; } = [];
+}
+
+public sealed class FeedbackMessageItem
+{
+    public Guid Id { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+    public Guid AuthorUserId { get; set; }
+    public string AuthorDisplayName { get; set; } = string.Empty;
+    public bool IsStaff { get; set; }
+    public string Body { get; set; } = string.Empty;
 }
 
 public sealed class FeedbackAttachmentItem
@@ -1144,6 +1283,8 @@ public sealed class SettingsResponse
     public int AuditRetentionDays { get; set; } = 30;
     public int DocumentationTrashRetentionDays { get; set; } = 7;
     public int ListPageSize { get; set; } = 30;
+    public int MaxAttachmentFileMb { get; set; } = 100;
+    public int MaxAttachmentFileMbCap { get; set; } = 500;
     public string BrandLogoMode { get; set; } = "standard";
     public bool HasCustomLogo { get; set; }
     public string? LogoDataUrl { get; set; }
@@ -1168,6 +1309,7 @@ public sealed class UpdateSettingsRequest
     public int? AuditRetentionDays { get; set; }
     public int? DocumentationTrashRetentionDays { get; set; }
     public int? ListPageSize { get; set; }
+    public int? MaxAttachmentFileMb { get; set; }
     public string? BrandLogoMode { get; set; }
     public string? BrigadeMorningWindowStart { get; set; }
     public string? BrigadeMorningWindowEnd { get; set; }

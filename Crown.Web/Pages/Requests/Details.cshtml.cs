@@ -6,6 +6,8 @@ using Microsoft.AspNetCore.Mvc.RazorPages;
 
 namespace Crown.Web.Pages.Requests;
 
+[RequestSizeLimit(512 * 1024 * 1024)]
+[RequestFormLimits(MultipartBodyLengthLimit = 512 * 1024 * 1024)]
 public sealed class DetailsModel(CrownApiClient api, AppTime time) : PageModel
 {
     public ServiceRequestDetail? Item { get; private set; }
@@ -249,6 +251,12 @@ public sealed class DetailsModel(CrownApiClient api, AppTime time) : PageModel
             if (!time.TryParseInput(newDueAt, out var parsed))
             {
                 Error = "Укажите новый срок исполнения.";
+                return Page();
+            }
+
+            if (parsed < time.Now)
+            {
+                Error = "Срок исполнения не может быть раньше текущих даты и времени.";
                 return Page();
             }
 

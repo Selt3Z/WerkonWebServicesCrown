@@ -133,6 +133,46 @@ public sealed class BrigadeRatingStoppagesModel(CrownApiClient api, AppTime time
         return Partial("_StoppageListRows", (CanEnter, items));
     }
 
+    public async Task<IActionResult> OnGetExportAsync()
+    {
+        if (!CanAccess)
+        {
+            return Forbid();
+        }
+
+        Period = NormalizePeriod(Period);
+        var today = time.GetToday();
+        var url = Period == "custom"
+            ? UiHelpers.BuildUrl(
+                "api/brigade-rating/export.xlsx",
+                ("from", From?.ToString("yyyy-MM-dd")),
+                ("to", To?.ToString("yyyy-MM-dd")))
+            : UiHelpers.BuildUrl(
+                "api/brigade-rating/export.xlsx",
+                ("from", ResolveExportFrom(Period, Year, Month, today)?.ToString("yyyy-MM-dd")),
+                ("to", ResolveExportTo(Period, Year, Month, today)?.ToString("yyyy-MM-dd")));
+
+        var response = await api.OpenDownloadAsync(url, HttpContext.RequestAborted);
+        if (response is null)
+        {
+            return StatusCode(502);
+        }
+
+        Response.RegisterForDispose(response);
+        if (!response.IsSuccessStatusCode)
+        {
+            return StatusCode((int)response.StatusCode);
+        }
+
+        var stream = await response.Content.ReadAsStreamAsync(HttpContext.RequestAborted);
+        var contentType = response.Content.Headers.ContentType?.ToString()
+            ?? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+        var fileName = response.Content.Headers.ContentDisposition?.FileNameStar
+            ?? response.Content.Headers.ContentDisposition?.FileName?.Trim('"')
+            ?? "Анализ Остановок.xlsx";
+        return File(stream, contentType, fileName);
+    }
+
     public async Task<IActionResult> OnGetStoppageAsync(Guid id)
     {
         if (!CanAccess)
@@ -234,5 +274,42 @@ public sealed class BrigadeRatingStoppagesModel(CrownApiClient api, AppTime time
         }
 
         return Enumerable.Range(from, todayYear - from + 1).Reverse().ToList();
+    }
+
+    private static DateOnly? ResolveExportFrom(string period, int? year, int? month, DateOnly today) =>
+        period switch
+        {
+            "today" => today,
+            "year" => new DateOnly(year is >= 2000 and <= 2100 ? year.Value : today.Year, 1, 1),
+            "month" => new DateOnly(
+                year is >= 2000 and <= 2100 ? year.Value : today.Year,
+                month is >= 1 and <= 12 ? month.Value : today.Month,
+                1),
+            _ => null
+        };
+
+    private static DateOnly? ResolveExportTo(string period, int? year, int? month, DateOnly today)
+    {
+        if (period == "today")
+        {
+            return today;
+        }
+
+        if (period == "year")
+        {
+            return new DateOnly(year is >= 2000 and <= 2100 ? year.Value : today.Year, 12, 31);
+        }
+
+        if (period == "month")
+        {
+            var start = new DateOnly(
+                year is >= 2000 and <= 2100 ? year.Value : today.Year,
+                month is >= 1 and <= 12 ? month.Value : today.Month,
+                1);
+            var end = start.AddMonths(1).AddDays(-1);
+            return end > today && start.Year == today.Year && start.Month == today.Month ? today : end;
+        }
+
+        return null;
     }
 }

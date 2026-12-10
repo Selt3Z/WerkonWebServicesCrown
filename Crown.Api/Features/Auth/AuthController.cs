@@ -134,6 +134,7 @@ public sealed class AuthController : ControllerBase
             CanViewSpecialVehicles = user.CanViewSpecialVehicles,
             CanViewWarehouse = user.CanViewWarehouse,
             CanViewSummary = user.CanViewSummary,
+            CanViewAllRequests = user.CanViewAllRequests,
             CanViewBrigadeRating = user.CanViewBrigadeRating,
             CanOperateBrigadeRating = user.CanOperateBrigadeRating,
             DocumentationEnabled = user.DocumentationEnabled

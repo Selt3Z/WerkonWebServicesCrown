@@ -153,8 +153,8 @@ public sealed class BrigadeRatingInspectionListModel(CrownApiClient api, AppTime
             return Forbid();
         }
 
-        // kind в URL нужен только чтобы страница существовала; файл — все три вида за период.
-        if (!TryResolveKind(Kind, out _, out _, out _))
+        // Экспорт только текущей таблицы (как ППК).
+        if (!TryResolveKind(Kind, out var kind, out var title, out _))
         {
             return NotFound();
         }
@@ -164,10 +164,12 @@ public sealed class BrigadeRatingInspectionListModel(CrownApiClient api, AppTime
         var url = Period == "custom"
             ? UiHelpers.BuildUrl(
                 "api/brigade-rating/inspections/export.xlsx",
+                ("kind", kind.ToString()),
                 ("from", From?.ToString("yyyy-MM-dd")),
                 ("to", To?.ToString("yyyy-MM-dd")))
             : UiHelpers.BuildUrl(
                 "api/brigade-rating/inspections/export.xlsx",
+                ("kind", kind.ToString()),
                 ("from", ResolveExportFrom(Period, Year, Month, today)?.ToString("yyyy-MM-dd")),
                 ("to", ResolveExportTo(Period, Year, Month, today)?.ToString("yyyy-MM-dd")));
 
@@ -188,7 +190,7 @@ public sealed class BrigadeRatingInspectionListModel(CrownApiClient api, AppTime
             ?? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
         var fileName = response.Content.Headers.ContentDisposition?.FileNameStar
             ?? response.Content.Headers.ContentDisposition?.FileName?.Trim('"')
-            ?? "Проверки.xlsx";
+            ?? $"{title}.xlsx";
         return File(stream, contentType, fileName);
     }
 

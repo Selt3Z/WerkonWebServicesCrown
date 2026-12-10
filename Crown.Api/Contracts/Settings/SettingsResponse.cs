@@ -23,6 +23,12 @@ public sealed class SettingsResponse
 
     public int ListPageSize { get; set; } = 30;
 
+    /// <summary>Макс. размер одного вложения (МБ) для заявок/документации/обращений.</summary>
+    public int MaxAttachmentFileMb { get; set; } = 100;
+
+    /// <summary>Допустимый максимум для MaxAttachmentFileMb (потолок UI).</summary>
+    public int MaxAttachmentFileMbCap { get; set; } = 500;
+
     /// <summary>standard | custom</summary>
     public string BrandLogoMode { get; set; } = "standard";
 

@@ -1163,7 +1163,8 @@ public sealed class DocumentationController : ControllerBase
         };
 
     [HttpPost("libraries/{libraryId:guid}/files")]
-    [RequestSizeLimit(25_000_000)]
+    [RequestSizeLimit(AttachmentStorageOptions.HardRequestBodyBytes)]
+    [RequestFormLimits(MultipartBodyLengthLimit = AttachmentStorageOptions.HardRequestBodyBytes)]
     public async Task<ActionResult<DocumentationFileItemResponse>> UploadFile(
         Guid libraryId,
         [FromQuery] Guid? folderId,
@@ -1192,9 +1193,15 @@ public sealed class DocumentationController : ControllerBase
             return BadRequest(new { error = "file_required", message = "Файл не передан." });
         }
 
-        if (file.Length > _storage.MaxFileBytes)
+        var maxBytes = await _settings.GetMaxAttachmentFileBytesAsync(cancellationToken);
+        if (file.Length > maxBytes)
         {
-            return BadRequest(new { error = "file_too_large", message = "Файл слишком большой." });
+            var maxMb = await _settings.GetMaxAttachmentFileMbAsync(cancellationToken);
+            return BadRequest(new
+            {
+                error = "file_too_large",
+                message = $"Файл слишком большой (макс. {maxMb} МБ)."
+            });
         }
 
         await using var stream = file.OpenReadStream();

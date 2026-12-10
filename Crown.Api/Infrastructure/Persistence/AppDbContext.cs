@@ -21,6 +21,7 @@ public sealed class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRo
     public DbSet<RequestAttachment> RequestAttachments => Set<RequestAttachment>();
     public DbSet<FeedbackReport> FeedbackReports => Set<FeedbackReport>();
     public DbSet<FeedbackAttachment> FeedbackAttachments => Set<FeedbackAttachment>();
+    public DbSet<FeedbackMessage> FeedbackMessages => Set<FeedbackMessage>();
     public DbSet<ParkingLot> ParkingLots => Set<ParkingLot>();
     public DbSet<Vehicle> Vehicles => Set<Vehicle>();
     public DbSet<VehicleTrip> VehicleTrips => Set<VehicleTrip>();
@@ -40,6 +41,8 @@ public sealed class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRo
     public DbSet<PersonnelPerson> PersonnelPeople => Set<PersonnelPerson>();
     public DbSet<BrigadeInspection> BrigadeInspections => Set<BrigadeInspection>();
     public DbSet<BrigadeInspectionRemark> BrigadeInspectionRemarks => Set<BrigadeInspectionRemark>();
+    public DbSet<SupervisorVisit> SupervisorVisits => Set<SupervisorVisit>();
+    public DbSet<SupervisorViolation> SupervisorViolations => Set<SupervisorViolation>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -113,7 +116,9 @@ public sealed class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRo
             entity.Property(x => x.SectionLabel).HasMaxLength(120);
             entity.Property(x => x.Body).HasColumnType("text").IsRequired();
             entity.HasIndex(x => x.CreatedAt);
+            entity.HasIndex(x => x.LastActivityAt);
             entity.HasIndex(x => x.UserId);
+            entity.HasIndex(x => x.AwaitingStaff);
         });
 
         modelBuilder.Entity<FeedbackAttachment>(entity =>
@@ -124,6 +129,18 @@ public sealed class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRo
             entity.HasIndex(x => x.FeedbackReportId);
             entity.HasOne(x => x.FeedbackReport)
                 .WithMany(x => x.Attachments)
+                .HasForeignKey(x => x.FeedbackReportId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<FeedbackMessage>(entity =>
+        {
+            entity.Property(x => x.AuthorDisplayName).HasMaxLength(200).IsRequired();
+            entity.Property(x => x.Body).HasColumnType("text").IsRequired();
+            entity.HasIndex(x => x.FeedbackReportId);
+            entity.HasIndex(x => x.CreatedAt);
+            entity.HasOne(x => x.FeedbackReport)
+                .WithMany(x => x.Messages)
                 .HasForeignKey(x => x.FeedbackReportId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
@@ -211,6 +228,7 @@ public sealed class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRo
             entity.Property(x => x.CanViewSpecialVehicles).HasDefaultValue(false);
             entity.Property(x => x.CanViewWarehouse).HasDefaultValue(false);
             entity.Property(x => x.CanViewSummary).HasDefaultValue(false);
+            entity.Property(x => x.CanViewAllRequests).HasDefaultValue(false);
             entity.Property(x => x.CanViewBrigadeRating).HasDefaultValue(false);
             entity.Property(x => x.CanOperateBrigadeRating).HasDefaultValue(false);
             entity.Property(x => x.DocumentationEnabled).HasDefaultValue(true);
@@ -554,6 +572,48 @@ public sealed class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRo
             entity.HasOne(x => x.Inspection)
                 .WithMany(x => x.Remarks)
                 .HasForeignKey(x => x.InspectionId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<StoppageActItem>()
+                .WithMany()
+                .HasForeignKey(x => x.ActItemId)
+                .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<SupervisorVisit>(entity =>
+        {
+            entity.Property(x => x.BrigadeName).HasMaxLength(200).IsRequired();
+            entity.Property(x => x.BrigadeNumberSnapshot).HasMaxLength(50).IsRequired();
+            entity.Property(x => x.WellNumber).HasMaxLength(100).IsRequired();
+            entity.Property(x => x.OilField).HasMaxLength(200);
+            entity.Property(x => x.Workshop).HasMaxLength(200);
+            entity.Property(x => x.Enterprise).HasMaxLength(300);
+            entity.Property(x => x.Contractor).HasMaxLength(300);
+            entity.Property(x => x.RepairCode).HasMaxLength(100);
+            entity.Property(x => x.WorkType).HasMaxLength(500);
+            entity.Property(x => x.WorkDuringVisit).HasMaxLength(2000);
+            entity.Property(x => x.SupervisorName).HasMaxLength(200).IsRequired();
+            entity.HasIndex(x => x.VisitDate);
+            entity.HasIndex(x => x.BrigadeUserId);
+            entity.HasOne<ApplicationUser>()
+                .WithMany()
+                .HasForeignKey(x => x.BrigadeUserId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<SupervisorViolation>(entity =>
+        {
+            entity.Property(x => x.ViolationTypeText).HasMaxLength(2000).IsRequired();
+            entity.Property(x => x.Description).HasMaxLength(4000);
+            entity.Property(x => x.MeasuresTaken).HasMaxLength(500);
+            entity.Property(x => x.FixProposal).HasMaxLength(2000);
+            entity.Property(x => x.Note).HasMaxLength(2000);
+            entity.Property(x => x.StopHours).HasPrecision(10, 2);
+            entity.Property(x => x.PenaltyHours).HasPrecision(10, 2);
+            entity.HasIndex(x => x.VisitId);
+            entity.HasIndex(x => x.ActItemId);
+            entity.HasOne(x => x.Visit)
+                .WithMany(x => x.Violations)
+                .HasForeignKey(x => x.VisitId)
                 .OnDelete(DeleteBehavior.Cascade);
             entity.HasOne<StoppageActItem>()
                 .WithMany()

@@ -159,6 +159,11 @@ public sealed class IdentitySeedHostedService : IHostedService
         await SeedSettingIfMissingAsync(dbContext, AppSettingKeys.ListPageSize, AppSettingsDefaults.ListPageSize.ToString(), cancellationToken);
         await SeedSettingIfMissingAsync(
             dbContext,
+            AppSettingKeys.MaxAttachmentFileMb,
+            AppSettingsDefaults.MaxAttachmentFileMb.ToString(),
+            cancellationToken);
+        await SeedSettingIfMissingAsync(
+            dbContext,
             AppSettingKeys.BrigadeMorningWindowStart,
             AppSettingsDefaults.BrigadeMorningWindowStart.ToString("HH:mm"),
             cancellationToken);

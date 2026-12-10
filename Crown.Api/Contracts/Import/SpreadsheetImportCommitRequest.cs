@@ -76,4 +76,10 @@ public sealed class SpreadsheetImportCommitRequest
     public int? HasExplanationColumn { get; set; }
 
     public int? FixDateColumn { get; set; }
+
+    /// <summary>ПБиОТ: отчёт об устранении.</summary>
+    public int? FixReportColumn { get; set; }
+
+    /// <summary>ПДК / ПБиОТ: ответственный за устранение (текст).</summary>
+    public int? FixResponsibleColumn { get; set; }
 }

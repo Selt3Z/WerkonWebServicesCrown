@@ -80,6 +80,9 @@ public sealed class BrigadeInspection
 
     public string? FixResponsibleName { get; set; }
 
+    /// <summary>УПП (незапуск бригады) — флаг проверки / ППК / ПБиОТ.</summary>
+    public bool IsUpp { get; set; }
+
     /// <summary>Свободная заметка к проверке/ППК.</summary>
     public string? Notes { get; set; }
 

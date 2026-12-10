@@ -23,6 +23,7 @@
 <div class="crown-page-head">
     <h1 class="section-title">ППК</h1>
     <div class="crown-page-head-actions">
+        <partial name="_BrigadeRatingSectionTabs" model='("ppk", Model.Period, Model.From, Model.To, Model.Year, Model.Month)' />
         @if (Model.CanEnter)
         {
             <a class="btn btn-outline-primary btn-sm" href="/brigade-rating/ppk/import" title="xlsx с сопоставлением столбцов">Импорт</a>

@@ -13,27 +13,39 @@ public sealed class AdminFeedbackDetailModel(CrownApiClient api, AppTime appTime
 
     public string? Error { get; private set; }
 
-    public async Task<IActionResult> OnGetAsync(Guid id)
+    [BindProperty]
+    public string? ReplyBody { get; set; }
+
+    public async Task<IActionResult> OnGetAsync(Guid id) => await LoadAsync(id);
+
+    public async Task<IActionResult> OnPostReplyAsync(Guid id)
     {
-        var result = await api.GetAsync<FeedbackDetail>($"api/feedback/{id}", HttpContext.RequestAborted);
+        var body = (ReplyBody ?? string.Empty).Trim();
+        if (body.Length == 0)
+        {
+            Error = "Укажите текст ответа.";
+            await LoadAsync(id);
+            return Page();
+        }
+
+        var result = await api.PostAsync<FeedbackDetail>(
+            $"api/feedback/{id}/replies",
+            new { Body = body },
+            HttpContext.RequestAborted);
         if (result.IsUnauthorized)
         {
             return Challenge();
         }
 
-        if (result.Status == 404)
+        if (!result.Ok)
         {
-            return NotFound();
-        }
-
-        if (!result.Ok || result.Data is null)
-        {
-            Error = result.Error ?? "Не удалось загрузить обращение.";
+            Error = result.Error ?? "Не удалось отправить ответ.";
+            await LoadAsync(id);
             return Page();
         }
 
-        Item = result.Data;
-        return Page();
+        TempData["Ok"] = "Ответ отправлен пользователю.";
+        return RedirectToPage(new { id });
     }
 
     public async Task<IActionResult> OnGetDownloadAsync(Guid id, Guid attachmentId)
@@ -60,6 +72,28 @@ public sealed class AdminFeedbackDetailModel(CrownApiClient api, AppTime appTime
         return File(stream, contentType, fileName);
     }
 
-    public string FmtWhen(DateTimeOffset utc) =>
-        appTime.Format(utc);
+    private async Task<IActionResult> LoadAsync(Guid id)
+    {
+        var result = await api.GetAsync<FeedbackDetail>($"api/feedback/{id}", HttpContext.RequestAborted);
+        if (result.IsUnauthorized)
+        {
+            return Challenge();
+        }
+
+        if (result.Status == 404)
+        {
+            return NotFound();
+        }
+
+        if (!result.Ok || result.Data is null)
+        {
+            Error = result.Error ?? "Не удалось загрузить обращение.";
+            return Page();
+        }
+
+        Item = result.Data;
+        return Page();
+    }
+
+    public string FmtWhen(DateTimeOffset utc) => appTime.Format(utc);
 }

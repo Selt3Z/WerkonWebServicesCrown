@@ -20,6 +20,8 @@ public sealed class AppSettingsService
     private const int MaxAuditRetentionDays = 3650;
     private const int MinDocumentationTrashRetentionDays = 1;
     private const int MaxDocumentationTrashRetentionDays = 365;
+    private const int MinAttachmentFileMb = AttachmentStorageOptions.MinConfigurableFileMb;
+    private const int MaxAttachmentFileMbCap = AttachmentStorageOptions.MaxConfigurableFileMb;
 
     private static readonly HashSet<string> AllowedCurrencyCodes = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -93,6 +95,8 @@ public sealed class AppSettingsService
             AuditRetentionDays = await GetAuditRetentionDaysAsync(cancellationToken),
             DocumentationTrashRetentionDays = await GetDocumentationTrashRetentionDaysAsync(cancellationToken),
             ListPageSize = await GetListPageSizeAsync(cancellationToken),
+            MaxAttachmentFileMb = await GetMaxAttachmentFileMbAsync(cancellationToken),
+            MaxAttachmentFileMbCap = MaxAttachmentFileMbCap,
             BrandLogoMode = await GetBrandLogoModeAsync(cancellationToken),
             HasCustomLogo = logoDataUrl is not null,
             LogoDataUrl = logoDataUrl,
@@ -153,6 +157,11 @@ public sealed class AppSettingsService
         if (request.ListPageSize.HasValue)
         {
             await SetListPageSizeAsync(request.ListPageSize.Value, cancellationToken);
+        }
+
+        if (request.MaxAttachmentFileMb.HasValue)
+        {
+            await SetMaxAttachmentFileMbAsync(request.MaxAttachmentFileMb.Value, cancellationToken);
         }
 
         if (!string.IsNullOrWhiteSpace(request.BrandLogoMode))
@@ -367,6 +376,42 @@ public sealed class AppSettingsService
         var storedValue = await GetSettingValueAsync(AppSettingKeys.ListPageSize, cancellationToken);
         return ParseBoundedInt(storedValue, AppSettingsDefaults.ListPageSize, MinListPageSize, MaxListPageSize);
     }
+
+    public async Task<int> GetMaxAttachmentFileMbAsync(CancellationToken cancellationToken = default)
+    {
+        var storedValue = await GetSettingValueAsync(AppSettingKeys.MaxAttachmentFileMb, cancellationToken);
+        var fallbackMb = (int)Math.Clamp(
+            _attachments.MaxFileBytes / (1024L * 1024L),
+            MinAttachmentFileMb,
+            MaxAttachmentFileMbCap);
+        if (fallbackMb < MinAttachmentFileMb)
+        {
+            fallbackMb = AppSettingsDefaults.MaxAttachmentFileMb;
+        }
+
+        return ParseBoundedInt(
+            storedValue,
+            fallbackMb > 0 ? fallbackMb : AppSettingsDefaults.MaxAttachmentFileMb,
+            MinAttachmentFileMb,
+            MaxAttachmentFileMbCap);
+    }
+
+    public async Task<long> GetMaxAttachmentFileBytesAsync(CancellationToken cancellationToken = default)
+    {
+        var mb = await GetMaxAttachmentFileMbAsync(cancellationToken);
+        return mb * 1024L * 1024L;
+    }
+
+    public Task<int> SetMaxAttachmentFileMbAsync(int megabytes, CancellationToken cancellationToken = default)
+    {
+        var normalized = NormalizeBoundedInt(
+            megabytes,
+            MinAttachmentFileMb,
+            MaxAttachmentFileMbCap,
+            nameof(megabytes));
+        return SaveAndReturnIntAsync(AppSettingKeys.MaxAttachmentFileMb, normalized, cancellationToken);
+    }
+
     public Task<string> SetCurrencyCodeAsync(string currencyCode, CancellationToken cancellationToken = default)
     {
         var normalized = NormalizeCurrencyCode(currencyCode);

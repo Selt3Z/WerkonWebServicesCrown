@@ -163,6 +163,7 @@ builder.Services.AddScoped<WarehousePartImportService>();
 builder.Services.AddScoped<EquipmentAssetImportService>();
 builder.Services.AddScoped<BrigadeStoppageImportService>();
 builder.Services.AddScoped<BrigadeInspectionImportService>();
+builder.Services.AddScoped<SupervisorSummaryImportService>();
 builder.Services.AddScoped<WarehouseStockService>();
 builder.Services.AddScoped<Crown.Infrastructure.Requests.RequestAssetReservationService>();
 builder.Services.AddScoped<Crown.Features.Summary.SummaryReportService>();

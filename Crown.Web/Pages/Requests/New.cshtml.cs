@@ -6,6 +6,8 @@ using Microsoft.AspNetCore.Mvc.RazorPages;
 
 namespace Crown.Web.Pages.Requests;
 
+[RequestSizeLimit(512 * 1024 * 1024)]
+[RequestFormLimits(MultipartBodyLengthLimit = 512 * 1024 * 1024)]
 public sealed class NewModel(CrownApiClient api, AppTime time) : PageModel
 {
     [BindProperty]
@@ -44,6 +46,9 @@ public sealed class NewModel(CrownApiClient api, AppTime time) : PageModel
 
     /// <summary>Подсказка по окнам подачи для бригады (из настроек).</summary>
     public string? BrigadeWindowHint { get; private set; }
+
+    /// <summary>min для datetime-local — не раньше текущего момента.</summary>
+    public string DueAtMin => time.ToInput(time.Now);
 
     public sealed class InputModel
     {
@@ -135,6 +140,12 @@ public sealed class NewModel(CrownApiClient api, AppTime time) : PageModel
         if (!time.TryParseInput(Input.DueAt, out var dueAt))
         {
             Error = "Укажите срок исполнения (дата и время).";
+            return Page();
+        }
+
+        if (dueAt < time.Now)
+        {
+            Error = "Срок исполнения не может быть раньше текущих даты и времени.";
             return Page();
         }
 

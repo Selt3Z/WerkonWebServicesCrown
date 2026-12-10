@@ -16,11 +16,15 @@
 }
 else if (item is not null)
 {
-    <section class="entity-panel">
+    <section class="entity-panel mb-3">
         <dl class="entity-meta">
             <div class="entity-meta-item">
-                <dt>Когда</dt>
+                <dt>Создано</dt>
                 <dd>@Model.FmtWhen(item.CreatedAt)</dd>
+            </div>
+            <div class="entity-meta-item">
+                <dt>Обновлено</dt>
+                <dd>@Model.FmtWhen(item.LastActivityAt)</dd>
             </div>
             <div class="entity-meta-item">
                 <dt>Кто</dt>
@@ -30,14 +34,15 @@ else if (item is not null)
                 <dt>Раздел</dt>
                 <dd>@(string.IsNullOrEmpty(item.SectionLabel) ? "—" : item.SectionLabel)</dd>
             </div>
+            <div class="entity-meta-item">
+                <dt>Статус</dt>
+                <dd>@(item.AwaitingStaff ? "Ждёт ответа поддержки" : "Ожидает пользователя")</dd>
+            </div>
         </dl>
-
-        <h2 class="h6 mt-3">Сообщение</h2>
-        <div class="mb-3" style="white-space: pre-wrap;">@item.Body</div>
 
         @if (item.Attachments.Count > 0)
         {
-            <h2 class="h6">Вложения</h2>
+            <h2 class="h6 mt-3">Вложения</h2>
             <ul class="mb-0">
                 @foreach (var a in item.Attachments)
                 {
@@ -48,6 +53,32 @@ else if (item is not null)
                 }
             </ul>
         }
+    </section>
+
+    <section class="entity-panel mb-3">
+        <h2 class="h6 mb-3">Переписка</h2>
+        @foreach (var m in item.Messages.OrderBy(x => x.CreatedAt))
+        {
+            <div class="mb-3 pb-3" style="border-bottom: 1px solid var(--bs-border-color);">
+                <div class="d-flex flex-wrap gap-2 align-items-baseline mb-1">
+                    <strong>@(m.IsStaff ? $"Поддержка · {m.AuthorDisplayName}" : m.AuthorDisplayName)</strong>
+                    @if (m.IsStaff)
+                    {
+                        <span class="badge text-bg-secondary">ответ</span>
+                    }
+                    <span class="text-muted small">@Model.FmtWhen(m.CreatedAt)</span>
+                </div>
+                <div style="white-space: pre-wrap;">@m.Body</div>
+            </div>
+        }
+
+        <form method="post" asp-page-handler="Reply" class="mt-2">
+            <div class="mb-2">
+                <label class="form-label" for="reply-body">Ответ пользователю</label>
+                <textarea id="reply-body" class="form-control" name="ReplyBody" rows="4" required maxlength="8000">@Model.ReplyBody</textarea>
+            </div>
+            <button type="submit" class="btn btn-primary">Отправить ответ</button>
+        </form>
     </section>
 }
 

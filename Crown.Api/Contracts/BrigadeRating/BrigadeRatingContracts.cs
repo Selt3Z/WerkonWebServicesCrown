@@ -196,7 +196,7 @@ public sealed class BrigadeRatingDashboardResponse
     /// <summary>Средняя длительность остановки (часы), только со временем пуска.</summary>
     public decimal AverageHours { get; set; }
 
-    /// <summary>Претензии: пункты остановок + замечания всех проверок/ППК.</summary>
+    /// <summary>Нарушения: остановки + проверки/ППК + сводка СВ.</summary>
     public int ClaimCount { get; set; }
     public int ResolvedClaimCount { get; set; }
     public int UnresolvedClaimCount { get; set; }
@@ -208,7 +208,7 @@ public sealed class BrigadeRatingDashboardResponse
     public List<StopperTopItemResponse> TopStoppers { get; set; } = [];
     public List<BrigadeRankItemResponse> BrigadeRanking { get; set; } = [];
 
-    /// <summary>Топ претензий (остановки + проверки + ППК).</summary>
+    /// <summary>Топ нарушений (остановки + проверки/ППК + сводка СВ).</summary>
     public List<RemarkTopItemResponse> TopClaims { get; set; } = [];
 
     /// <summary>Устарело: то же, что TopClaims (совместимость).</summary>
@@ -268,12 +268,24 @@ public sealed class BrigadeRankItemResponse
     public int RemarkCount { get; set; }
     public int UnresolvedRemarkCount { get; set; }
 
-    /// <summary>Все претензии: пункты остановок + проверки/ППК.</summary>
+    /// <summary>Все нарушения: остановки + проверки/ППК + сводка СВ.</summary>
     public int ClaimCount { get; set; }
     public int UnresolvedClaimCount { get; set; }
+    public int ResolvedClaimCount { get; set; }
 
+    /// <summary>Число проверок/ППК за период (только отображение, в скор не входит).</summary>
+    public int InspectionCount { get; set; }
+
+    /// <summary>Число нарушений сводки СВ с PenaltyHours &gt; 0.</summary>
+    public int PenaltyCount { get; set; }
+
+    /// <summary>Сумма «Размер штрафа, ч» из сводки СВ.</summary>
+    public decimal PenaltyHours { get; set; }
+
+    /// <summary>Часы остановок (без штрафов СВ).</summary>
     public decimal TotalHours { get; set; }
-    /// <summary>Меньше = лучше: openClaims*10 + hours + stoppages.</summary>
+
+    /// <summary>Больше = хуже: часы остановок + часы штрафов сводки СВ.</summary>
     public decimal Score { get; set; }
 }
 

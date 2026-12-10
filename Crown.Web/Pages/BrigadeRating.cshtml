@@ -11,8 +11,7 @@
     var maxTrendStops = d?.DailyTrend.Count > 0 ? Math.Max(1, d.DailyTrend.Max(x => x.StoppageCount)) : 1;
     var maxTrendHours = d?.DailyTrend.Count > 0 ? Math.Max(1m, d.DailyTrend.Max(x => x.Hours)) : 1m;
     var maxStopper = d?.TopStoppers.Count > 0 ? Math.Max(1, d.TopStoppers.Max(x => x.StoppageCount)) : 1;
-    // Длина = доля Score (open*10 + hours + stops) от максимума; длиннее = хуже.
-    // Раньше было 100%-доля с полом 8% — при близких скорах оба бара схлопывались в 8%.
+    // Длина = доля Score (часы остановок + штрафы СВ) от максимума; длиннее = хуже.
     string BarWidth(decimal score) =>
         CssPct(maxScore <= 0 ? 0 : Math.Round(score / maxScore * 100m, 1));
     string CssPct(decimal value) =>
@@ -83,17 +82,7 @@
         <h1 class="section-title">Рейтинг бригад</h1>
         <div class="crown-page-head-actions">
             @* Просмотр — всем с доступом к разделу; запись — только оператор (проверяется на странице/API). *@
-            <a class="btn btn-outline-secondary btn-sm" href="/brigade-rating/inspections/supervising" title="Проверки бригад">Проверки</a>
-            <a class="btn btn-outline-secondary btn-sm" href="/brigade-rating/ppk" title="Пусковая приёмная комиссия">ППК</a>
-            <a class="btn btn-outline-secondary btn-sm"
-               href="@UiHelpers.BuildUrl(
-                   "/brigade-rating/stoppages",
-                   ("period", Model.Period),
-                   ("from", Model.Period == "custom" ? Model.From?.ToString("yyyy-MM-dd") : null),
-                   ("to", Model.Period == "custom" ? Model.To?.ToString("yyyy-MM-dd") : null),
-                   ("year", Model.Period is "month" or "year" ? Model.Year?.ToString() : null),
-                   ("month", Model.Period == "month" ? Model.Month?.ToString() : null))"
-               title="Остановки за период">Остановки</a>
+            <partial name="_BrigadeRatingSectionTabs" model='("", Model.Period, Model.From, Model.To, Model.Year, Model.Month)' />
             @if (Model.CanEnter)
             {
                 <a class="btn btn-outline-secondary btn-sm" href="/brigade-rating/work-items" title="Справочник выполняемых работ">Выполняемые работы</a>
@@ -197,14 +186,14 @@
                 </p>
                 <div class="summary-comparison-grid">
                     <article class="summary-comparison-item">
-                        <span class="summary-comparison-label">Претензии</span>
+                        <span class="summary-comparison-label">Нарушения</span>
                         <span class="summary-comparison-value">@d.ClaimCount</span>
                         <span class="@WorseClassInt(d.ClaimCount, cmp.PreviousClaimCount)">
                             @FmtChangeInt(d.ClaimCount, cmp.PreviousClaimCount)
                         </span>
                     </article>
                     <article class="summary-comparison-item">
-                        <span class="summary-comparison-label">Откр. претензии</span>
+                        <span class="summary-comparison-label">Откр. нарушения</span>
                         <span class="summary-comparison-value">@d.UnresolvedClaimCount</span>
                         <span class="@WorseClassInt(d.UnresolvedClaimCount, cmp.PreviousUnresolvedClaimCount)">
                             @FmtChangeInt(d.UnresolvedClaimCount, cmp.PreviousUnresolvedClaimCount)
@@ -225,7 +214,7 @@
                         </span>
                     </article>
                     <article class="summary-comparison-item">
-                        <span class="summary-comparison-label">% устр. претензий</span>
+                        <span class="summary-comparison-label">% устр. нарушений</span>
                         <span class="summary-comparison-value">@d.ClaimResolutionRatePercent.ToString("0.#")%</span>
                         <span class="@BetterClass(d.ClaimResolutionRatePercent, cmp.PreviousClaimResolutionRatePercent)">
                             @FmtPctChange(d.ClaimResolutionRatePercent, cmp.PreviousClaimResolutionRatePercent)
@@ -248,12 +237,12 @@
                 <div class="summary-card-value">@d.InspectionCount</div>
             </article>
             <article class="summary-card summary-card-compact">
-                <div class="summary-card-label">Претензии</div>
+                <div class="summary-card-label">Нарушения</div>
                 <div class="summary-card-value">@d.ClaimCount</div>
                 <div class="summary-card-meta">устр. @d.ResolvedClaimCount / откр. @d.UnresolvedClaimCount</div>
             </article>
             <article class="summary-card summary-card-compact">
-                <div class="summary-card-label">% устр. претензий</div>
+                <div class="summary-card-label">% устр. нарушений</div>
                 <div class="summary-card-value">@d.ClaimResolutionRatePercent.ToString("0.#")%</div>
             </article>
             <article class="summary-card summary-card-compact">
@@ -268,7 +257,7 @@
 
         <section class="entity-panel mb-3">
             <h2 class="section-title">Рейтинг бригад</h2>
-            <p class="text-muted small mb-2">Скор: открытые претензии (остановки + проверки/ППК) ×10 + часы + число остановок (меньше — лучше).</p>
+            <p class="text-muted small mb-2">Скор: часы остановок + часы штрафов сводки СВ (больше — хуже). Остальные цифры справа — только информация.</p>
             @if (d.BrigadeRanking.Count == 0)
             {
                 <p class="text-muted mb-0">Нет данных за период.</p>
@@ -282,17 +271,16 @@
                             <div class="brigade-rank-head">
                                 <a class="brigade-rank-name-btn brigade-click-badge"
                                    href="@UiHelpers.BuildUrl(
-                                       "/brigade-rating/stoppages",
+                                       $"/brigade-rating/brigade/{row.BrigadeUserId}",
                                        ("period", Model.Period),
                                        ("from", Model.Period == "custom" ? Model.From?.ToString("yyyy-MM-dd") : null),
                                        ("to", Model.Period == "custom" ? Model.To?.ToString("yyyy-MM-dd") : null),
                                        ("year", Model.Period is "month" or "year" ? Model.Year?.ToString() : null),
-                                       ("month", Model.Period == "month" ? Model.Month?.ToString() : null),
-                                       ("brigadeUserId", row.BrigadeUserId.ToString()))">
+                                       ("month", Model.Period == "month" ? Model.Month?.ToString() : null))">
                                     @row.BrigadeName
                                 </a>
                                 <span class="text-muted">@row.MasterName</span>
-                                <span class="brigade-rank-meta">@row.UnresolvedClaimCount претензий · @row.StoppageCount ост. · @row.TotalHours.ToString("0.##") ч</span>
+                                <span class="brigade-rank-meta" title="Скор = ост.ч + штраф.ч">скор @row.Score.ToString("0.##") · @row.UnresolvedClaimCount откр. · @row.ResolvedClaimCount устр. · @row.StoppageCount ост. · @row.InspectionCount пр. · @row.TotalHours.ToString("0.##") ост.ч · @row.PenaltyCount штраф. (@row.PenaltyHours.ToString("0.##") ч)</span>
                             </div>
                             <div class="brigade-rank-bar-track" aria-hidden="true">
                                 <div class="brigade-rank-bar" style="width:@BarWidth(row.Score)"></div>
@@ -305,11 +293,11 @@
 
         <div class="brigade-rating-split mb-3">
             <section class="entity-panel">
-                <h2 class="section-title">Топ-10 претензий</h2>
-                <p class="text-muted small mb-2">Пункты остановок + проверки + ППК. Клик по числу — список записей.</p>
+                <h2 class="section-title">Топ-10 нарушений</h2>
+                <p class="text-muted small mb-2">Пункты остановок + проверки/ППК + сводка СВ. Клик по числу — список записей.</p>
                 @if (topClaims.Count == 0)
                 {
-                    <p class="text-muted mb-0">Пока нет повторяющихся претензий.</p>
+                    <p class="text-muted mb-0">Пока нет повторяющихся нарушений.</p>
                 }
                 else
                 {
@@ -328,9 +316,9 @@
             </section>
 
             <section class="entity-panel">
-                <h2 class="section-title">% устранения претензий</h2>
-                <p class="text-muted small mb-2">Остановки — галочка на пункте; проверки/ППК — заполнены дата устранения или текст вместо даты.</p>
-                <div class="brigade-resolution-pie" style="@($"background: conic-gradient(#2f8f5b 0% {CssPct(claimResolvedPct)}, #c45c26 {CssPct(claimResolvedPct)} 100%);")" role="img" aria-label="Устранение претензий"></div>
+                <h2 class="section-title">% устранения нарушений</h2>
+                <p class="text-muted small mb-2">Остановки — галочка на пункте; проверки/ППК — дата устранения; сводка СВ — пока всегда «открыто».</p>
+                <div class="brigade-resolution-pie" style="@($"background: conic-gradient(#2f8f5b 0% {CssPct(claimResolvedPct)}, #c45c26 {CssPct(claimResolvedPct)} 100%);")" role="img" aria-label="Устранение нарушений"></div>
                 <div class="summary-trend-legend mt-2">
                     <span>устр. @d.ResolvedClaimCount (@claimResolvedPct.ToString("0.#")%)</span>
                     <span>откр. @d.UnresolvedClaimCount</span>
@@ -347,7 +335,7 @@
                 <div class="summary-card-value">@d.StoppageCount</div>
             </article>
             <article class="summary-card summary-card-compact">
-                <div class="summary-card-label">Пункты (в претензиях)</div>
+                <div class="summary-card-label">Пункты (в нарушениях)</div>
                 <div class="summary-card-value">@d.RemarkCount</div>
                 <div class="summary-card-meta">устр. @d.ResolvedRemarkCount / откр. @d.UnresolvedRemarkCount</div>
             </article>
@@ -596,6 +584,9 @@
         if (it.source === 'inspection') {
             return `/brigade-rating/stoppage?inspectionId=${encodeURIComponent(it.id)}`;
         }
+        if (it.source === 'supervisor') {
+            return `/brigade-rating/supervisor-summary/edit/${encodeURIComponent(it.id)}`;
+        }
         return `/brigade-rating/stoppage/${encodeURIComponent(it.id)}`;
     }
 
@@ -609,7 +600,7 @@
         list.innerHTML = '<p class="text-muted">Загрузка…</p>';
         err.classList.add('d-none');
         meta.textContent = key || '';
-        title.textContent = kind === 'claim' ? 'Претензия'
+        title.textContent = kind === 'claim' ? 'Нарушение'
             : kind === 'stopper' ? 'Кто остановил'
             : kind === 'workHours' ? 'Работа (часы)'
             : 'Работа';

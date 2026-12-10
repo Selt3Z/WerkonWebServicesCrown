@@ -38,11 +38,7 @@ public sealed class BrigadeInspectionImportService(
             throw new SpreadsheetImportException(ApiErrorCodes.SpreadsheetImportMappingRequired);
         }
 
-        // v1 UI — ППК; API принимает Kind на будущее.
-        if (kind is not (BrigadeInspectionKind.Ppk or BrigadeInspectionKind.Supervising))
-        {
-            throw new SpreadsheetImportException(ApiErrorCodes.SpreadsheetImportMappingRequired);
-        }
+        var supervisingProfile = kind is BrigadeInspectionKind.Supervising or BrigadeInspectionKind.Ppk;
 
         var data = SpreadsheetImportFileHelper.DecodeBase64(request.FileBase64);
         SpreadsheetImportFileHelper.ValidateFile(data, fileName: null);
@@ -55,7 +51,10 @@ public sealed class BrigadeInspectionImportService(
         var dateCol = SpreadsheetImportFileHelper.RequireExcelColumn(request.ReportDateColumn, lastColumn);
         var brigadeCol = SpreadsheetImportFileHelper.RequireExcelColumn(request.BrigadeColumn, lastColumn);
         var masterCol = SpreadsheetImportFileHelper.ToExcelColumn(request.MasterColumn, lastColumn);
-        var outcomeCol = SpreadsheetImportFileHelper.RequireExcelColumn(request.OutcomeColumn, lastColumn);
+        // П/З/О обязателен только для Супервайзинга / ППК.
+        var outcomeCol = supervisingProfile
+            ? SpreadsheetImportFileHelper.RequireExcelColumn(request.OutcomeColumn, lastColumn)
+            : SpreadsheetImportFileHelper.ToExcelColumn(request.OutcomeColumn, lastColumn);
         var remarksCol = SpreadsheetImportFileHelper.RequireExcelColumn(request.RemarksColumn, lastColumn);
         var checkerCol = SpreadsheetImportFileHelper.RequireExcelColumn(request.CheckerColumn, lastColumn);
         var wellCol = SpreadsheetImportFileHelper.ToExcelColumn(request.WellColumn, lastColumn);
@@ -63,8 +62,12 @@ public sealed class BrigadeInspectionImportService(
         var stopPointCol = SpreadsheetImportFileHelper.ToExcelColumn(request.StopPointColumn, lastColumn);
         var hasExplCol = SpreadsheetImportFileHelper.ToExcelColumn(request.HasExplanationColumn, lastColumn);
         var fixDateCol = SpreadsheetImportFileHelper.ToExcelColumn(request.FixDateColumn, lastColumn);
+        var fixReportCol = SpreadsheetImportFileHelper.ToExcelColumn(request.FixReportColumn, lastColumn);
+        var fixResponsibleCol = SpreadsheetImportFileHelper.ToExcelColumn(request.FixResponsibleColumn, lastColumn);
 
-        var required = new[] { dateCol, brigadeCol, outcomeCol, remarksCol, checkerCol };
+        int[] required = supervisingProfile
+            ? [dateCol, brigadeCol, outcomeCol!.Value, remarksCol, checkerCol]
+            : [dateCol, brigadeCol, remarksCol, checkerCol];
         if (required.Distinct().Count() != required.Length)
         {
             throw new SpreadsheetImportException(ApiErrorCodes.SpreadsheetImportMappingRequired);
@@ -90,7 +93,10 @@ public sealed class BrigadeInspectionImportService(
 
         for (var row = 2; row <= lastRow; row++)
         {
-            if (IsRowBlank(sheet, row, dateCol, brigadeCol, outcomeCol, remarksCol, checkerCol))
+            var blankCols = supervisingProfile
+                ? new[] { dateCol, brigadeCol, outcomeCol!.Value, remarksCol, checkerCol }
+                : new[] { dateCol, brigadeCol, remarksCol, checkerCol };
+            if (IsRowBlank(sheet, row, blankCols))
             {
                 continue;
             }
@@ -137,17 +143,23 @@ public sealed class BrigadeInspectionImportService(
                 continue;
             }
 
-            var outcomeRaw = SpreadsheetImportFileHelper.ReadCell(sheet, row, outcomeCol);
-            if (string.IsNullOrWhiteSpace(outcomeRaw))
+            BrigadeInspectionOutcome? outcome = null;
+            if (supervisingProfile)
             {
-                AddError(response, row, RowErrorOutcomeRequired);
-                continue;
-            }
+                var outcomeRaw = SpreadsheetImportFileHelper.ReadCell(sheet, row, outcomeCol!.Value);
+                if (string.IsNullOrWhiteSpace(outcomeRaw))
+                {
+                    AddError(response, row, RowErrorOutcomeRequired);
+                    continue;
+                }
 
-            if (!TryParseOutcome(outcomeRaw, out var outcome))
-            {
-                AddError(response, row, RowErrorOutcomeInvalid);
-                continue;
+                if (!TryParseOutcome(outcomeRaw, out var parsedOutcome))
+                {
+                    AddError(response, row, RowErrorOutcomeInvalid);
+                    continue;
+                }
+
+                outcome = parsedOutcome;
             }
 
             var remarkRaw = ReadRemarkCell(sheet, row, remarksCol);
@@ -181,8 +193,12 @@ public sealed class BrigadeInspectionImportService(
             var checkerPos = checkerPosCol is int cpc
                 ? NullIfEmpty(SpreadsheetImportFileHelper.ReadCell(sheet, row, cpc))
                 : null;
-            var stopPoint = stopPointCol is int spc && ParseYesNo(SpreadsheetImportFileHelper.ReadCell(sheet, row, spc));
-            var hasExplanation = hasExplCol is int hec && ParseYesNo(SpreadsheetImportFileHelper.ReadCell(sheet, row, hec));
+            var stopPoint = supervisingProfile
+                && stopPointCol is int spc
+                && ParseYesNo(SpreadsheetImportFileHelper.ReadCell(sheet, row, spc));
+            var hasExplanation = supervisingProfile
+                && hasExplCol is int hec
+                && ParseYesNo(SpreadsheetImportFileHelper.ReadCell(sheet, row, hec));
 
             DateOnly? fixDate = null;
             string? fixDateManual = null;
@@ -211,6 +227,25 @@ public sealed class BrigadeInspectionImportService(
                 }
             }
 
+            var fixReport = kind == BrigadeInspectionKind.Pbiot && fixReportCol is int frc
+                ? NullIfEmpty(SpreadsheetImportFileHelper.ReadCell(sheet, row, frc))
+                : null;
+            string? fixResponsibleText = null;
+            string? fixResponsibleName = null;
+            if (fixResponsibleCol is int fresp
+                && kind is BrigadeInspectionKind.Pdk or BrigadeInspectionKind.Pbiot)
+            {
+                var resp = NullIfEmpty(SpreadsheetImportFileHelper.ReadCell(sheet, row, fresp));
+                if (kind == BrigadeInspectionKind.Pdk)
+                {
+                    fixResponsibleText = resp;
+                }
+                else
+                {
+                    fixResponsibleName = resp;
+                }
+            }
+
             var entity = new BrigadeInspection
             {
                 Id = Guid.NewGuid(),
@@ -230,6 +265,9 @@ public sealed class BrigadeInspectionImportService(
                 FixDate = fixDate,
                 FixDateIsManual = fixDateIsManual,
                 FixDateManualText = fixDateManual,
+                FixReportText = fixReport,
+                FixResponsibleText = fixResponsibleText,
+                FixResponsibleName = fixResponsibleName,
                 CreatedAt = now
             };
 

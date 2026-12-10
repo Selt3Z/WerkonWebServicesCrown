@@ -1,0 +1,312 @@
+@page "/brigade-rating/supervisor-summary/import"
+@model BrigadeRatingSupervisorSummaryImportModel
+@{
+    ViewData["Title"] = "Импорт сводки супервайзера";
+}
+
+@Html.AntiForgeryToken()
+
+<div class="crown-page-head">
+    <h1 class="section-title">Импорт сводки супервайзера</h1>
+    <div class="crown-page-head-actions">
+        <a class="btn btn-outline-secondary" href="/brigade-rating/supervisor-summary">К сводке</a>
+        <a class="btn btn-outline-secondary" href="/brigade-rating">К рейтингу</a>
+    </div>
+</div>
+
+<div class="entity-panel" id="sv-import-panel">
+    <p class="form-text mb-2">
+        Файл .xlsx (как «Сводка супервайзера»): шапка может быть в 2–3 строки — заголовки ищутся автоматически.
+        Обязательны скважина, бригада, дата, вид нарушения и подрядчик. Импортируются только строки, где в подрядчике есть
+        «мастернефть»; остальные пропускаются. Бригада — по цифрам («№205» → 205). Цех — просто текст из файла.
+        Строки с одной скважиной/бригадой/датой/временами/супервайзером склеиваются в один визит.
+        «Вид нарушения» добавляется в справочник пунктов акта при отсутствии.
+    </p>
+    <div class="mb-2 filter-field">
+        <label class="form-label" for="sv-import-file">Файл</label>
+        <input class="form-control" type="file" id="sv-import-file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" />
+    </div>
+    <div id="sv-import-map" class="transport-form-grid" hidden>
+        <div class="mb-2">
+            <label class="form-label" for="sv-map-well">№ скважины <span class="crown-req">*</span></label>
+            <select class="form-select" id="sv-map-well"></select>
+        </div>
+        <div class="mb-2">
+            <label class="form-label" for="sv-map-oil">Месторождение</label>
+            <select class="form-select" id="sv-map-oil"><option value="">— не импортировать —</option></select>
+        </div>
+        <div class="mb-2">
+            <label class="form-label" for="sv-map-workshop">Цех</label>
+            <select class="form-select" id="sv-map-workshop"><option value="">— не импортировать —</option></select>
+        </div>
+        <div class="mb-2">
+            <label class="form-label" for="sv-map-enterprise">Предприятие</label>
+            <select class="form-select" id="sv-map-enterprise"><option value="">— не импортировать —</option></select>
+        </div>
+        <div class="mb-2">
+            <label class="form-label" for="sv-map-contractor">Подрядчик (фильтр) <span class="crown-req">*</span></label>
+            <select class="form-select" id="sv-map-contractor"></select>
+        </div>
+        <div class="mb-2">
+            <label class="form-label" for="sv-map-brigade">Бригада <span class="crown-req">*</span></label>
+            <select class="form-select" id="sv-map-brigade"></select>
+        </div>
+        <div class="mb-2">
+            <label class="form-label" for="sv-map-repair">Шифр ремонта</label>
+            <select class="form-select" id="sv-map-repair"><option value="">— не импортировать —</option></select>
+        </div>
+        <div class="mb-2">
+            <label class="form-label" for="sv-map-worktype">Вид работ</label>
+            <select class="form-select" id="sv-map-worktype"><option value="">— не импортировать —</option></select>
+        </div>
+        <div class="mb-2">
+            <label class="form-label" for="sv-map-workduring">Работа на время проверки</label>
+            <select class="form-select" id="sv-map-workduring"><option value="">— не импортировать —</option></select>
+        </div>
+        <div class="mb-2">
+            <label class="form-label" for="sv-map-date">Дата посещения <span class="crown-req">*</span></label>
+            <select class="form-select" id="sv-map-date"></select>
+        </div>
+        <div class="mb-2">
+            <label class="form-label" for="sv-map-started">Время начала</label>
+            <select class="form-select" id="sv-map-started"><option value="">— не импортировать —</option></select>
+        </div>
+        <div class="mb-2">
+            <label class="form-label" for="sv-map-ended">Время окончания</label>
+            <select class="form-select" id="sv-map-ended"><option value="">— не импортировать —</option></select>
+        </div>
+        <div class="mb-2">
+            <label class="form-label" for="sv-map-supervisor">Супервайзер</label>
+            <select class="form-select" id="sv-map-supervisor"><option value="">— не импортировать —</option></select>
+        </div>
+        <div class="mb-2">
+            <label class="form-label" for="sv-map-violation">Вид нарушения <span class="crown-req">*</span></label>
+            <select class="form-select" id="sv-map-violation"></select>
+        </div>
+        <div class="mb-2">
+            <label class="form-label" for="sv-map-desc">Описание</label>
+            <select class="form-select" id="sv-map-desc"><option value="">— не импортировать —</option></select>
+        </div>
+        <div class="mb-2">
+            <label class="form-label" for="sv-map-measures">Принятые меры</label>
+            <select class="form-select" id="sv-map-measures"><option value="">— не импортировать —</option></select>
+        </div>
+        <div class="mb-2">
+            <label class="form-label" for="sv-map-stop">Остановка работ, ч</label>
+            <select class="form-select" id="sv-map-stop"><option value="">— не импортировать —</option></select>
+        </div>
+        <div class="mb-2">
+            <label class="form-label" for="sv-map-penalty">Размер штрафа, ч</label>
+            <select class="form-select" id="sv-map-penalty"><option value="">— не импортировать —</option></select>
+        </div>
+        <div class="mb-2">
+            <label class="form-label" for="sv-map-fix">Предложения</label>
+            <select class="form-select" id="sv-map-fix"><option value="">— не импортировать —</option></select>
+        </div>
+        <div class="mb-2">
+            <label class="form-label" for="sv-map-note">Примечание</label>
+            <select class="form-select" id="sv-map-note"><option value="">— не импортировать —</option></select>
+        </div>
+    </div>
+    <div id="sv-import-sample" class="table-responsive mb-2" hidden></div>
+    <div class="d-flex gap-2 flex-wrap">
+        <button type="button" class="btn btn-outline-primary btn-sm" id="sv-import-preview">Прочитать файл</button>
+        <button type="button" class="btn btn-save btn-sm" id="sv-import-commit" hidden>Импортировать</button>
+    </div>
+    <div id="sv-import-status" class="form-text mt-2"></div>
+</div>
+
+@section Scripts {
+<script>
+(() => {
+    const fileInput = document.getElementById('sv-import-file');
+    const mapWrap = document.getElementById('sv-import-map');
+    const sample = document.getElementById('sv-import-sample');
+    const previewBtn = document.getElementById('sv-import-preview');
+    const commitBtn = document.getElementById('sv-import-commit');
+    const status = document.getElementById('sv-import-status');
+    const antiforgery = document.querySelector('input[name="__RequestVerificationToken"]')?.value || '';
+    let fileB64 = null;
+    let headers = [];
+
+    const errLabel = {
+        date_required: 'нет даты',
+        date_invalid: 'некорректная дата',
+        brigade_required: 'нет бригады',
+        brigade_unknown: 'бригада не найдена',
+        well_required: 'нет скважины',
+        started_at_invalid: 'некорректное время начала',
+        ended_at_invalid: 'некорректное время окончания',
+        hours_invalid: 'некорректные часы',
+        duplicate: 'дубликат визита'
+    };
+
+    function fillSelect(sel, withEmpty) {
+        sel.innerHTML = withEmpty ? '<option value="">— не импортировать —</option>' : '';
+        headers.forEach(function (h, i) {
+            const opt = document.createElement('option');
+            opt.value = String(i);
+            opt.textContent = h || ('Столбец ' + (i + 1));
+            sel.appendChild(opt);
+        });
+    }
+
+    function guess() {
+        // Сначала точные заголовки, потом «contains» — иначе «Работа бригады…» перебивает «Бригада».
+        const aliases = [
+            ['sv-map-well', { exact: ['№ скважины', 'номер скважины'], contains: ['скважин'] }],
+            ['sv-map-oil', { contains: ['месторожд'] }],
+            ['sv-map-workshop', { exact: ['цех'], contains: ['цех'] }],
+            ['sv-map-enterprise', { contains: ['предприят'] }],
+            ['sv-map-contractor', { contains: ['подрядчик'] }],
+            ['sv-map-brigade', { exact: ['бригада', '№ бригады'], contains: ['бригад'] }],
+            ['sv-map-repair', { contains: ['шифр'] }],
+            ['sv-map-worktype', { exact: ['вид работ'], contains: ['вид работ'] }],
+            ['sv-map-workduring', { contains: ['работа бригады', 'время проверк'] }],
+            ['sv-map-date', { exact: ['дата посещения'], contains: ['дата посещ', 'дата'] }],
+            ['sv-map-started', { contains: ['время начала', 'начал'] }],
+            ['sv-map-ended', { contains: ['время окончания', 'окончан'] }],
+            ['sv-map-supervisor', { contains: ['супервайз'] }],
+            ['sv-map-violation', { contains: ['вид нарушен'] }],
+            ['sv-map-desc', { exact: ['описание'], contains: ['описание'] }],
+            ['sv-map-measures', { contains: ['принятые меры', 'меры'] }],
+            ['sv-map-stop', { contains: ['остановка работ'] }],
+            ['sv-map-penalty', { contains: ['штраф'] }],
+            ['sv-map-fix', { contains: ['предложени'] }],
+            ['sv-map-note', { contains: ['примечан'] }]
+        ];
+        function norm(h) { return (h || '').toLowerCase().replace(/\s+/g, ' ').trim(); }
+        aliases.forEach(function (pair) {
+            const id = pair[0];
+            const spec = pair[1];
+            let found = -1;
+            const exact = spec.exact || [];
+            for (let i = 0; i < headers.length && found < 0; i++) {
+                const h = norm(headers[i]);
+                for (let k = 0; k < exact.length; k++) {
+                    if (h === norm(exact[k])) { found = i; break; }
+                }
+            }
+            const keys = spec.contains || [];
+            for (let i = 0; i < headers.length && found < 0; i++) {
+                const h = norm(headers[i]);
+                // «работа бригады…» не должна матчить поле Бригада
+                if (id === 'sv-map-brigade' && h.indexOf('работ') >= 0) continue;
+                for (let k = 0; k < keys.length; k++) {
+                    if (h.indexOf(keys[k]) >= 0) { found = i; break; }
+                }
+            }
+            if (found >= 0) {
+                const el = document.getElementById(id);
+                if (el) el.value = String(found);
+            }
+        });
+    }
+
+    function opt(id) {
+        const v = document.getElementById(id).value;
+        return v === '' ? null : parseInt(v, 10);
+    }
+
+    previewBtn.addEventListener('click', function () {
+        const f = fileInput.files && fileInput.files[0];
+        if (!f) { status.textContent = 'Выберите файл.'; return; }
+        status.textContent = 'Читаю…';
+        const fd = new FormData();
+        fd.append('file', f);
+        fd.append('__RequestVerificationToken', antiforgery);
+        fetch('/brigade-rating/supervisor-summary/import?handler=ImportPreview', {
+            method: 'POST',
+            body: fd,
+            credentials: 'same-origin'
+        }).then(r => r.json().then(j => ({ ok: r.ok, j }))).then(({ ok, j }) => {
+            if (!ok) { status.textContent = j.message || 'Ошибка чтения.'; return; }
+            headers = j.headers || [];
+            fileB64 = null;
+            const reader = new FileReader();
+            reader.onload = function () {
+                const s = String(reader.result || '');
+                const i = s.indexOf(',');
+                fileB64 = i >= 0 ? s.slice(i + 1) : s;
+            };
+            reader.readAsDataURL(f);
+
+            ['sv-map-well','sv-map-brigade','sv-map-date','sv-map-violation','sv-map-contractor'].forEach(id => fillSelect(document.getElementById(id), false));
+            ['sv-map-oil','sv-map-workshop','sv-map-enterprise','sv-map-repair','sv-map-worktype','sv-map-workduring','sv-map-started','sv-map-ended','sv-map-supervisor','sv-map-desc','sv-map-measures','sv-map-stop','sv-map-penalty','sv-map-fix','sv-map-note']
+                .forEach(id => fillSelect(document.getElementById(id), true));
+            guess();
+            mapWrap.hidden = false;
+            commitBtn.hidden = false;
+
+            const rows = j.sampleRows || [];
+            if (rows.length) {
+                let html = '<table class="table table-sm crown-table"><thead><tr>';
+                headers.forEach(h => { html += '<th>' + (h || '') + '</th>'; });
+                html += '</tr></thead><tbody>';
+                rows.slice(0, 5).forEach(r => {
+                    html += '<tr>';
+                    (r || []).forEach(c => { html += '<td>' + (c || '') + '</td>'; });
+                    html += '</tr>';
+                });
+                html += '</tbody></table>';
+                sample.innerHTML = html;
+                sample.hidden = false;
+            } else {
+                sample.hidden = true;
+            }
+            status.textContent = 'Строк данных: ' + (j.totalRows || 0) + '. Проверьте сопоставление столбцов.';
+        }).catch(() => { status.textContent = 'Ошибка сети.'; });
+    });
+
+    commitBtn.addEventListener('click', function () {
+        if (!fileB64) { status.textContent = 'Дождитесь чтения файла.'; return; }
+        const body = {
+            fileBase64: fileB64,
+            wellNumberColumn: opt('sv-map-well'),
+            oilFieldColumn: opt('sv-map-oil'),
+            workshopColumn: opt('sv-map-workshop'),
+            enterpriseColumn: opt('sv-map-enterprise'),
+            contractorColumn: opt('sv-map-contractor'),
+            brigadeColumn: opt('sv-map-brigade'),
+            repairCodeColumn: opt('sv-map-repair'),
+            workTypeColumn: opt('sv-map-worktype'),
+            workDuringVisitColumn: opt('sv-map-workduring'),
+            visitDateColumn: opt('sv-map-date'),
+            startedAtColumn: opt('sv-map-started'),
+            endedAtColumn: opt('sv-map-ended'),
+            supervisorColumn: opt('sv-map-supervisor'),
+            violationTypeColumn: opt('sv-map-violation'),
+            descriptionColumn: opt('sv-map-desc'),
+            measuresTakenColumn: opt('sv-map-measures'),
+            stopHoursColumn: opt('sv-map-stop'),
+            penaltyHoursColumn: opt('sv-map-penalty'),
+            fixProposalColumn: opt('sv-map-fix'),
+            noteColumn: opt('sv-map-note')
+        };
+        if (body.wellNumberColumn == null || body.brigadeColumn == null || body.visitDateColumn == null
+            || body.violationTypeColumn == null || body.contractorColumn == null) {
+            status.textContent = 'Заполните обязательные столбцы (в т.ч. подрядчик для фильтра).';
+            return;
+        }
+        status.textContent = 'Импорт…';
+        fetch('/brigade-rating/supervisor-summary/import?handler=ImportCommit', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: {
+                'Content-Type': 'application/json',
+                'RequestVerificationToken': antiforgery
+            },
+            body: JSON.stringify(body)
+        }).then(r => r.json().then(j => ({ ok: r.ok, j }))).then(({ ok, j }) => {
+            if (!ok) { status.textContent = j.message || 'Ошибка импорта.'; return; }
+            let msg = 'Создано: ' + (j.created || 0) + ', пропущено: ' + (j.skipped || 0) + ', ошибок: ' + (j.errors || 0);
+            if (j.errorRows && j.errorRows.length) {
+                msg += '. Примеры: ' + j.errorRows.slice(0, 8).map(e =>
+                    'стр.' + e.rowNumber + ' (' + (errLabel[e.code] || e.code) + ')').join(', ');
+            }
+            status.textContent = msg;
+        }).catch(() => { status.textContent = 'Ошибка сети.'; });
+    });
+})();
+</script>
+}

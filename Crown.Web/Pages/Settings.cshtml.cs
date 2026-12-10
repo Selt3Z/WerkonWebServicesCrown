@@ -85,6 +85,7 @@ public sealed class SettingsModel(CrownApiClient api, AppTime appTime) : PageMod
                 AuditRetentionDays = Input.AuditRetentionDays,
                 DocumentationTrashRetentionDays = Input.DocumentationTrashRetentionDays,
                 ListPageSize = Input.ListPageSize,
+                MaxAttachmentFileMb = Input.MaxAttachmentFileMb,
                 BrandLogoMode = mode,
                 BrigadeMorningWindowStart = Input.BrigadeMorningWindowStart,
                 BrigadeMorningWindowEnd = Input.BrigadeMorningWindowEnd,

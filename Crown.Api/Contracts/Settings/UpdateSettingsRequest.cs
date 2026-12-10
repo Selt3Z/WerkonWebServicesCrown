@@ -20,6 +20,9 @@ public sealed class UpdateSettingsRequest
 
     public int? ListPageSize { get; set; }
 
+    /// <summary>Макс. размер одного вложения, МБ.</summary>
+    public int? MaxAttachmentFileMb { get; set; }
+
     /// <summary>standard | custom</summary>
     public string? BrandLogoMode { get; set; }
 

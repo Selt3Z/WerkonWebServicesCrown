@@ -30,6 +30,12 @@ public sealed class ApplicationUser : IdentityUser<Guid>
     public bool CanViewSummary { get; set; }
 
     /// <summary>
+    /// Видит все заявки в системе (список + карточка), не только свои
+    /// как инициатор/исполнитель. Не даёт workflow-права диспетчера.
+    /// </summary>
+    public bool CanViewAllRequests { get; set; }
+
+    /// <summary>
     /// Рейтинг бригад: доступ к разделу + фигурант рейтинга
     /// (подразделение = бригада).
     /// </summary>

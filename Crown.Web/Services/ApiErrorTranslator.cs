@@ -21,6 +21,7 @@ public static class ApiErrorTranslator
         ["initiator_required"] = "Инициатор обязателен.",
         ["department_invalid"] = "Служба не найдена.",
         ["due_required"] = "Укажите новый срок.",
+        ["due_in_past"] = "Срок исполнения не может быть раньше текущих даты и времени.",
         ["comment_required"] = "Для переноса срока нужен комментарий.",
         ["action_unknown"] = "Неизвестное действие.",
         ["concurrency"] = "Заявка изменена другим пользователем. Обновите страницу.",

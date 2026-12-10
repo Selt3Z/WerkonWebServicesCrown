@@ -7,6 +7,8 @@ using Microsoft.AspNetCore.Mvc.RazorPages;
 namespace Crown.Web.Pages;
 
 [Authorize]
+[RequestSizeLimit(512 * 1024 * 1024)]
+[RequestFormLimits(MultipartBodyLengthLimit = 512 * 1024 * 1024)]
 public sealed class DocumentationBrowseModel(CrownApiClient api) : PageModel
 {
     [BindProperty(SupportsGet = true)]

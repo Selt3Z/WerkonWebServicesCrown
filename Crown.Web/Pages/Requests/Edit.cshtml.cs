@@ -17,6 +17,9 @@ public sealed class EditModel(CrownApiClient api, AppTime time) : PageModel
 
     public string? Error { get; private set; }
 
+    /// <summary>min для datetime-local — не раньше текущего момента.</summary>
+    public string DueAtMin => time.ToInput(time.Now);
+
     public List<EquipmentRequestCategory> EquipmentCategories { get; private set; } = [];
 
     public List<SpecialVehicleTypeAvailability> SpecTypeAvailability { get; private set; } = [];
@@ -108,6 +111,12 @@ public sealed class EditModel(CrownApiClient api, AppTime time) : PageModel
         if (!time.TryParseInput(Input.DueAt, out var dueAt))
         {
             Error = "Укажите срок исполнения.";
+            return Page();
+        }
+
+        if (dueAt < time.Now)
+        {
+            Error = "Срок исполнения не может быть раньше текущих даты и времени.";
             return Page();
         }
 

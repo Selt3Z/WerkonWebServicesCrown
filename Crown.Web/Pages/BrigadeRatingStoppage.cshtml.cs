@@ -526,6 +526,7 @@ public sealed class BrigadeRatingStoppageModel(CrownApiClient api, AppTime time)
             FixDateIsManual = Input.FixDateIsManual,
             FixDate = Input.FixDateIsManual ? null : Input.FixDate,
             FixDateManualText = Input.FixDateIsManual ? Clean(Input.FixDateManualText) : null,
+            IsUpp = Input.IsUpp,
             Notes = Clean(Input.Notes),
             Remarks = remarks
         };
@@ -927,6 +928,7 @@ public sealed class BrigadeRatingStoppageModel(CrownApiClient api, AppTime time)
         FixReportText = d.FixReportText,
         FixResponsiblePersonId = d.FixResponsiblePersonId,
         FixResponsibleName = d.FixResponsibleName,
+        IsUpp = d.IsUpp,
         Notes = d.Notes,
         Remarks = d.Remarks
             .OrderBy(r => r.SortOrder)
@@ -992,6 +994,9 @@ public sealed class BrigadeRatingStoppageModel(CrownApiClient api, AppTime time)
         public string? FixReportText { get; set; }
         public Guid? FixResponsiblePersonId { get; set; }
         public string? FixResponsibleName { get; set; }
+
+        /// <summary>УПП (незапуск бригады) — только режим «Проверка».</summary>
+        public bool IsUpp { get; set; }
     }
 
     public sealed class RemarkLineInput

@@ -18,6 +18,9 @@ public static class AppSettingsDefaults
 
     public const int ListPageSize = 30;
 
+    /// <summary>Макс. размер вложения по умолчанию, МБ.</summary>
+    public const int MaxAttachmentFileMb = 100;
+
     /// <summary>Утро: [04:00, 07:00).</summary>
     public static readonly TimeOnly BrigadeMorningWindowStart = new(4, 0);
     public static readonly TimeOnly BrigadeMorningWindowEnd = new(7, 0);

@@ -22,7 +22,18 @@ public sealed class AttachmentStorageOptions
     /// <summary>Хост-путь legacy (для UI).</summary>
     public string? LegacyHostPath { get; set; }
 
-    public long MaxFileBytes { get; set; } = 20 * 1024 * 1024;
+    /// <summary>
+    /// Fallback, если в AppSettings ещё нет MaxAttachmentFileMb.
+    /// Рабочий лимит — AppSettingsService.GetMaxAttachmentFileBytesAsync.
+    /// </summary>
+    public long MaxFileBytes { get; set; } = 100 * 1024 * 1024;
+
+    /// <summary>Жёсткий потолок тела запроса (атрибуты RequestSizeLimit). Настройка UI ≤ 500 МБ.</summary>
+    public const long HardRequestBodyBytes = 512L * 1024 * 1024;
+
+    public const int MinConfigurableFileMb = 1;
+
+    public const int MaxConfigurableFileMb = 500;
 
     /// <summary>Лимит одного файла из docs-inbox (share), по умолчанию 512 МБ.</summary>
     public long MaxInboxFileBytes { get; set; } = 512L * 1024 * 1024;

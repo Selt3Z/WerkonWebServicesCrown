@@ -1,0 +1,85 @@
+@page "/feedback/{id:guid}"
+@model FeedbackDetailModel
+@{
+    ViewData["Title"] = "Обращение";
+    var item = Model.Item;
+}
+
+<div class="crown-page-head">
+    <h1 class="section-title">Обращение</h1>
+    <a class="btn btn-outline-secondary" href="/feedback">К списку</a>
+</div>
+
+@if (!string.IsNullOrEmpty(Model.Error))
+{
+    <div class="alert alert-danger">@Model.Error</div>
+}
+
+@if (item is not null)
+{
+    <section class="entity-panel mb-3">
+        <dl class="entity-meta">
+            <div class="entity-meta-item">
+                <dt>Создано</dt>
+                <dd>@Model.FmtWhen(item.CreatedAt)</dd>
+            </div>
+            <div class="entity-meta-item">
+                <dt>Раздел</dt>
+                <dd>@(string.IsNullOrEmpty(item.SectionLabel) ? "—" : item.SectionLabel)</dd>
+            </div>
+            <div class="entity-meta-item">
+                <dt>Статус</dt>
+                <dd>@(item.AwaitingStaff ? "Ожидает ответа поддержки" : "Есть ответ — можете ответить снова")</dd>
+            </div>
+        </dl>
+
+        @if (item.Attachments.Count > 0)
+        {
+            <h2 class="h6 mt-3">Вложения</h2>
+            <ul class="mb-0">
+                @foreach (var a in item.Attachments)
+                {
+                    <li>
+                        <a href="/feedback/@item.Id?handler=Download&amp;attachmentId=@a.Id">@a.FileName</a>
+                        <span class="text-muted">(@FormatBytes(a.SizeBytes))</span>
+                    </li>
+                }
+            </ul>
+        }
+    </section>
+
+    <section class="entity-panel mb-3">
+        <h2 class="h6 mb-3">Переписка</h2>
+        @foreach (var m in item.Messages.OrderBy(x => x.CreatedAt))
+        {
+            <div class="mb-3 pb-3" style="border-bottom: 1px solid var(--bs-border-color);">
+                <div class="d-flex flex-wrap gap-2 align-items-baseline mb-1">
+                    <strong>@(m.IsStaff ? "Поддержка" : m.AuthorDisplayName)</strong>
+                    @if (m.IsStaff)
+                    {
+                        <span class="badge text-bg-secondary">ответ</span>
+                    }
+                    <span class="text-muted small">@Model.FmtWhen(m.CreatedAt)</span>
+                </div>
+                <div style="white-space: pre-wrap;">@m.Body</div>
+            </div>
+        }
+
+        <form method="post" asp-page-handler="Reply" class="mt-2">
+            <div class="mb-2">
+                <label class="form-label" for="reply-body">Ваш ответ</label>
+                <textarea id="reply-body" class="form-control" name="ReplyBody" rows="4" required maxlength="8000">@Model.ReplyBody</textarea>
+            </div>
+            <button type="submit" class="btn btn-primary">Отправить</button>
+        </form>
+    </section>
+}
+
+@functions {
+    private static string FormatBytes(long bytes)
+    {
+        if (bytes < 1024) return $"{bytes} Б";
+        if (bytes < 1024 * 1024) return $"{bytes / 1024.0:0.#} КБ";
+        return $"{bytes / (1024.0 * 1024.0):0.#} МБ";
+    }
+}

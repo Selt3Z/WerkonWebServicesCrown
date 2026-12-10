@@ -698,6 +698,7 @@ public sealed class InspectionsController(
         entity.FixReportText = fixReportText;
         entity.FixResponsiblePersonId = fixResponsiblePersonId;
         entity.FixResponsibleName = fixResponsibleName;
+        entity.IsUpp = request.IsUpp;
         entity.Notes = string.IsNullOrWhiteSpace(request.Notes) ? null : request.Notes.Trim();
         if (existing is not null)
         {
@@ -1077,6 +1078,7 @@ public sealed class InspectionsController(
             t.FixResponsibleName = null;
         }
 
+        t.IsUpp = x.IsUpp;
         t.Notes = x.Notes;
         t.CreatedAt = x.CreatedAt;
         t.UpdatedAt = x.UpdatedAt;

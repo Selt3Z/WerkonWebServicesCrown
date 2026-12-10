@@ -77,6 +77,16 @@
             </div>
 
             <div class="settings-field">
+                <label class="form-label" asp-for="Input.MaxAttachmentFileMb">Макс. размер вложения, МБ</label>
+                <input class="form-control" type="number" min="1" max="@(Model.Input.MaxAttachmentFileMbCap > 0 ? Model.Input.MaxAttachmentFileMbCap : 500)"
+                       asp-for="Input.MaxAttachmentFileMb" />
+                <div class="form-text">
+                    Общий лимит одного файла в заявках, документации и обращениях (1–@(Model.Input.MaxAttachmentFileMbCap > 0 ? Model.Input.MaxAttachmentFileMbCap : 500) МБ).
+                    Массовая заливка через docs-inbox — отдельный лимит.
+                </div>
+            </div>
+
+            <div class="settings-field">
                 <label class="form-label">Подача плановых заявок бригадой</label>
                 <div class="settings-field-inline-pair">
                     <div class="settings-field">
@@ -213,6 +223,7 @@
         затем <code>docker compose up -d</code>. Из UI путь не меняется — контейнеру нужен remount.
         Иерархия заявок: <code>&#123;номер_заявки&#125;/&#123;guid&#125;_имя.файла</code>.
         Документация: <code>docs/&#123;userId&#125;/&#123;folder|root&#125;/&#123;guid&#125;_имя</code>.
+        Лимит размера UI-загрузки — поле «Макс. размер вложения» выше (сейчас @Model.Input.MaxAttachmentFileMb МБ).
     </p>
     <p class="system-status-note mb-0 mt-2">
         <strong>Смена диска:</strong>

@@ -1,11 +1,12 @@
 @page "/feedback"
 @model FeedbackModel
 @{
-    ViewData["Title"] = "Сообщить об ошибке";
+    ViewData["Title"] = "Обращения";
 }
 
 <div class="crown-page-head">
-    <h1 class="section-title">Сообщить об ошибке</h1>
+    <h1 class="section-title">Обращения</h1>
+    <a class="btn btn-primary" href="/feedback/new">Новое обращение</a>
 </div>
 
 @if (!string.IsNullOrEmpty(Model.Error))
@@ -13,35 +14,39 @@
     <div class="alert alert-danger">@Model.Error</div>
 }
 
-<p class="text-muted mb-3">
-    Опишите проблему. При желании укажите раздел и приложите скриншоты.
-</p>
-
-<form method="post" enctype="multipart/form-data" class="crown-form form-panel" style="max-width: 40rem;">
-    <div class="mb-3">
-        <label class="form-label" for="fb-section">Раздел</label>
-        <select id="fb-section" class="form-select" name="SectionKey">
-            <option value="">— не указан —</option>
-            @foreach (var s in Model.AvailableSections)
+@if (Model.Items.Count == 0)
+{
+    <p class="text-muted mb-0">
+        Обращений пока нет.
+        <a href="/feedback/new">Сообщить об ошибке</a>
+    </p>
+}
+else
+{
+    <div class="crown-table-wrap">
+        <table class="table crown-table">
+            <thead>
+            <tr>
+                <th>Обновлено</th>
+                <th>Раздел</th>
+                <th>Статус</th>
+                <th>Сообщение</th>
+                <th class="num">Файлы</th>
+            </tr>
+            </thead>
+            <tbody>
+            @foreach (var item in Model.Items)
             {
-                <option value="@s.Key" selected="@(s.Key == Model.SectionKey)">@s.Label</option>
+                <tr class="crown-row-link" data-href="/feedback/@item.Id" style="cursor:pointer"
+                    onclick="if(!event.target.closest('a,button')) location.href=this.dataset.href">
+                    <td class="col-date">@Model.FmtWhen(item.LastActivityAt)</td>
+                    <td>@(string.IsNullOrEmpty(item.SectionLabel) ? "—" : item.SectionLabel)</td>
+                    <td>@FeedbackModel.StatusLabel(item)</td>
+                    <td>@item.BodyPreview</td>
+                    <td class="num">@(item.AttachmentCount > 0 ? item.AttachmentCount.ToString() : "—")</td>
+                </tr>
             }
-        </select>
-        <div class="form-text">Необязательно. Список — разделы, доступные вам в меню.</div>
+            </tbody>
+        </table>
     </div>
-
-    <div class="mb-3">
-        <label class="form-label" for="fb-body">Сообщение <span class="crown-req">*</span></label>
-        <textarea id="fb-body" class="form-control" name="Body" rows="6" required maxlength="8000">@Model.Body</textarea>
-    </div>
-
-    <div class="mb-3">
-        <label class="form-label" for="fb-files">Вложения</label>
-        <input id="fb-files" class="form-control" type="file" name="Files" multiple />
-        <div class="form-text">Скриншоты, логи — по желанию.</div>
-    </div>
-
-    <div class="crown-form-actions">
-        <button type="submit" class="btn btn-primary">Отправить</button>
-    </div>
-</form>
+}

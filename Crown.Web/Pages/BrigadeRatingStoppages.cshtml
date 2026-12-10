@@ -2,6 +2,15 @@
 @model BrigadeRatingStoppagesModel
 @{
     ViewData["Title"] = "Остановки";
+    var exportHref = UiHelpers.BuildUrl(
+        "/brigade-rating/stoppages",
+        ("handler", "Export"),
+        ("period", Model.Period),
+        ("from", Model.Period == "custom" ? Model.From?.ToString("yyyy-MM-dd") : null),
+        ("to", Model.Period == "custom" ? Model.To?.ToString("yyyy-MM-dd") : null),
+        ("year", Model.Period is "month" or "year" ? Model.Year?.ToString() : null),
+        ("month", Model.Period == "month" ? Model.Month?.ToString() : null),
+        ("brigadeUserId", Model.BrigadeUserId?.ToString()));
     var moreUrl = UiHelpers.BuildUrl(
         "/brigade-rating/stoppages",
         ("handler", "More"),
@@ -18,12 +27,19 @@
 <div class="crown-page-head">
     <h1 class="section-title">Остановки</h1>
     <div class="crown-page-head-actions">
+        <partial name="_BrigadeRatingSectionTabs" model='("stoppages", Model.Period, Model.From, Model.To, Model.Year, Model.Month)' />
         @if (Model.CanEnter)
         {
-            <a class="btn btn-outline-primary" href="/brigade-rating/stoppages/import" title="xlsx с сопоставлением столбцов">Импорт</a>
+            <a class="btn btn-outline-primary btn-sm" href="/brigade-rating/stoppages/import" title="xlsx с сопоставлением столбцов">Импорт</a>
             <a class="btn btn-success btn-sm crown-head-icon-btn" href="/brigade-rating/stoppage" title="Добавить остановку" aria-label="Добавить остановку">+</a>
         }
         <a class="btn btn-outline-secondary btn-sm" href="/brigade-rating">К рейтингу</a>
+        <a class="btn btn-outline-secondary btn-sm crown-head-icon-btn"
+           href="@exportHref"
+           title="Выгрузить Excel за период"
+           aria-label="Выгрузить Excel">
+            <span class="crown-xlsx-icon" aria-hidden="true"><span class="crown-xlsx-label">xlsx</span></span>
+        </a>
     </div>
 </div>
 

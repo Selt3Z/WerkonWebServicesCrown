@@ -1,20 +1,5 @@
 ﻿@page "/brigade-rating/inspections"
 @model BrigadeRatingInspectionsModel
 @{
-    ViewData["Title"] = "Проверки";
+    // Хаб больше не нужен — сразу во вкладку Супервайзинг.
 }
-
-<div class="crown-page-head">
-    <h1 class="section-title">Проверки</h1>
-    <div class="crown-page-head-actions">
-        <a class="btn btn-outline-secondary btn-sm" href="/brigade-rating">К рейтингу</a>
-    </div>
-</div>
-
-<p class="text-muted mb-3">Выберите вид проверки.</p>
-
-<div class="list-filters">
-    <a class="btn btn-outline-secondary" href="/brigade-rating/inspections/supervising">Супервайзинг</a>
-    <a class="btn btn-outline-secondary" href="/brigade-rating/inspections/pdk">ПДК</a>
-    <a class="btn btn-outline-secondary" href="/brigade-rating/inspections/pbiot">ПБиОТ</a>
-</div>

@@ -122,7 +122,7 @@ public sealed class RequestsController : ControllerBase
             ? _db.ServiceRequests.IgnoreQueryFilters().AsNoTracking()
             : _db.ServiceRequests.AsNoTracking();
 
-        query = ApplyVisibility(query);
+        query = ApplyVisibility(query, await CanViewAllRequestsAsync(cancellationToken));
 
         if (status is int st && Enum.IsDefined(typeof(ServiceRequestStatus), st))
         {
@@ -458,6 +458,15 @@ public sealed class RequestsController : ControllerBase
             }
         }
 
+        if (IsDueInPast(request.DueAt))
+        {
+            return BadRequest(new
+            {
+                error = "due_in_past",
+                message = "Срок исполнения не может быть раньше текущих даты и времени."
+            });
+        }
+
         var initiatorName = DisplayOf(initiatorUser);
         var executorName = DisplayOf(executorUser);
         if (string.IsNullOrWhiteSpace(initiatorName))
@@ -523,7 +532,7 @@ public sealed class RequestsController : ControllerBase
             return NotFound();
         }
 
-        if (!CanAccess(entity))
+        if (!await CanAccessAsync(entity, cancellationToken))
         {
             return Forbid();
         }
@@ -614,6 +623,15 @@ public sealed class RequestsController : ControllerBase
             return Conflict(new { error = "concurrency", message = "Заявка уже изменена. Обновите страницу." });
         }
 
+        if (IsDueInPast(request.DueAt))
+        {
+            return BadRequest(new
+            {
+                error = "due_in_past",
+                message = "Срок исполнения не может быть раньше текущих даты и времени."
+            });
+        }
+
         entity.Phone = phone;
         entity.DueAt = request.DueAt.ToUniversalTime();
         entity.Body = request.Body.Trim();
@@ -670,7 +688,7 @@ public sealed class RequestsController : ControllerBase
             return NotFound();
         }
 
-        if (!CanAccess(entity))
+        if (!await CanAccessAsync(entity, cancellationToken))
         {
             return NotFound();
         }
@@ -883,6 +901,15 @@ public sealed class RequestsController : ControllerBase
                     return BadRequest(new { error = "due_required", message = "Укажите новый срок." });
                 }
 
+                if (IsDueInPast(request.NewDueAt.Value))
+                {
+                    return BadRequest(new
+                    {
+                        error = "due_in_past",
+                        message = "Срок исполнения не может быть раньше текущих даты и времени."
+                    });
+                }
+
                 if (string.IsNullOrWhiteSpace(request.ExecutorComment))
                 {
                     return BadRequest(new { error = "comment_required", message = "Для переноса срока нужен комментарий." });
@@ -957,7 +984,7 @@ public sealed class RequestsController : ControllerBase
         var entity = await _db.ServiceRequests
             .Include(x => x.Attachments)
             .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
-        if (entity is null || !CanAccess(entity))
+        if (entity is null || !await CanAccessAsync(entity, cancellationToken))
         {
             return NotFound();
         }
@@ -1094,7 +1121,8 @@ public sealed class RequestsController : ControllerBase
     }
 
     [HttpPost("{id:long}/attachments")]
-    [RequestSizeLimit(25_000_000)]
+    [RequestSizeLimit(AttachmentStorageOptions.HardRequestBodyBytes)]
+    [RequestFormLimits(MultipartBodyLengthLimit = AttachmentStorageOptions.HardRequestBodyBytes)]
     public async Task<ActionResult<RequestAttachmentResponse>> UploadAttachment(
         long id,
         IFormFile file,
@@ -1111,9 +1139,15 @@ public sealed class RequestsController : ControllerBase
             return BadRequest(new { error = "file_required", message = "Файл не передан." });
         }
 
-        if (file.Length > _attachments.MaxFileBytes)
+        var maxBytes = await _settings.GetMaxAttachmentFileBytesAsync(cancellationToken);
+        if (file.Length > maxBytes)
         {
-            return BadRequest(new { error = "file_too_large", message = "Файл слишком большой." });
+            var maxMb = await _settings.GetMaxAttachmentFileMbAsync(cancellationToken);
+            return BadRequest(new
+            {
+                error = "file_too_large",
+                message = $"Файл слишком большой (макс. {maxMb} МБ)."
+            });
         }
 
         await using var stream = file.OpenReadStream();
@@ -1207,9 +1241,9 @@ public sealed class RequestsController : ControllerBase
         return Ok(preview);
     }
 
-    private IQueryable<ServiceRequest> ApplyVisibility(IQueryable<ServiceRequest> query)
+    private IQueryable<ServiceRequest> ApplyVisibility(IQueryable<ServiceRequest> query, bool canViewAll)
     {
-        if (User.IsInRole(AppRoles.Administrator) || User.IsInRole(AppRoles.Dispatcher))
+        if (canViewAll)
         {
             return query;
         }
@@ -1222,9 +1256,9 @@ public sealed class RequestsController : ControllerBase
             || x.CreatedByUserId == userId);
     }
 
-    private bool CanAccess(ServiceRequest entity)
+    private async Task<bool> CanAccessAsync(ServiceRequest entity, CancellationToken cancellationToken)
     {
-        if (User.IsInRole(AppRoles.Administrator) || User.IsInRole(AppRoles.Dispatcher))
+        if (await CanViewAllRequestsAsync(cancellationToken))
         {
             return true;
         }
@@ -1234,6 +1268,30 @@ public sealed class RequestsController : ControllerBase
             && (entity.InitiatorUserId == userId
                 || entity.ExecutorUserId == userId
                 || entity.CreatedByUserId == userId);
+    }
+
+    /// <summary>Админ/диспетчер или флаг матрицы CanViewAllRequests.</summary>
+    private async Task<bool> CanViewAllRequestsAsync(CancellationToken cancellationToken)
+    {
+        const string cacheKey = "crown.can_view_all_requests";
+        if (HttpContext.Items.TryGetValue(cacheKey, out var cached) && cached is bool known)
+        {
+            return known;
+        }
+
+        bool result;
+        if (User.IsInRole(AppRoles.Administrator) || User.IsInRole(AppRoles.Dispatcher))
+        {
+            result = true;
+        }
+        else
+        {
+            var user = await _userManager.GetUserAsync(User);
+            result = user is { IsActive: true, CanViewAllRequests: true };
+        }
+
+        HttpContext.Items[cacheKey] = result;
+        return result;
     }
 
     /// <summary>Workflow: админ / диспетчер (прозапас) / исполнитель заявки.</summary>
@@ -1255,7 +1313,7 @@ public sealed class RequestsController : ControllerBase
             .IgnoreQueryFilters()
             .Include(x => x.Attachments)
             .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
-        if (entity is null || !CanAccess(entity))
+        if (entity is null || !await CanAccessAsync(entity, cancellationToken))
         {
             return null;
         }
@@ -1281,7 +1339,7 @@ public sealed class RequestsController : ControllerBase
             .IgnoreQueryFilters()
             .Include(x => x.Attachments)
             .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
-        if (entity is null || !CanAccess(entity))
+        if (entity is null || !await CanAccessAsync(entity, cancellationToken))
         {
             return NotFound();
         }
@@ -1301,7 +1359,7 @@ public sealed class RequestsController : ControllerBase
         var entity = await _db.ServiceRequests
             .IgnoreQueryFilters()
             .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
-        if (entity is null || !CanAccess(entity))
+        if (entity is null || !await CanAccessAsync(entity, cancellationToken))
         {
             return NotFound();
         }
@@ -1355,6 +1413,10 @@ public sealed class RequestsController : ControllerBase
         var raw = User.FindFirstValue(ClaimTypes.NameIdentifier);
         return Guid.TryParse(raw, out var id) ? id : null;
     }
+
+    /// <summary>Срок исполнения не раньше «сейчас» (сравнение в UTC).</summary>
+    private static bool IsDueInPast(DateTimeOffset dueAt) =>
+        dueAt.ToUniversalTime() < DateTimeOffset.UtcNow;
 
     private static string DisplayOf(ApplicationUser user) => UserDisplay.Format(user);
 

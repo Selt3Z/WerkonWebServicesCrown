@@ -217,7 +217,8 @@
                         <dt>Новый срок</dt>
                         <dd>
                             <input class="form-control" type="datetime-local" id="newDueAt" name="newDueAt"
-                                   value="@(Model.NewDueInput ?? Time.ToInput(item.DueAt))" />
+                                   value="@(Model.NewDueInput ?? Time.ToInput(item.DueAt))"
+                                   min="@Time.ToInput(Time.Now)" />
                             <div class="form-text">Для переноса; комментарий обязателен.</div>
                         </dd>
                     </div>

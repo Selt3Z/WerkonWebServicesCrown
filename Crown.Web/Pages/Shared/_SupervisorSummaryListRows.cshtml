@@ -1,0 +1,19 @@
+@model (bool CanEnter, List<SupervisorVisitListItem> Items)
+@{
+    var canEnter = Model.CanEnter;
+    var items = Model.Items;
+}
+@foreach (var s in items)
+{
+    <tr class="@(canEnter ? "crown-row-link" : null)"
+        @(canEnter ? $"data-href=/brigade-rating/supervisor-summary/edit/{s.Id}" : null)>
+        <td class="text-nowrap">@s.VisitDate.ToString("dd.MM.yyyy")</td>
+        <td>@s.BrigadeName</td>
+        <td>@s.WellNumber</td>
+        <td>@(s.Workshop ?? "—")</td>
+        <td>@s.SupervisorName</td>
+        <td>@s.ViolationCount</td>
+        <td>@s.TotalStopHours.ToString("0.##")</td>
+        <td>@s.TotalPenaltyHours.ToString("0.##")</td>
+    </tr>
+}

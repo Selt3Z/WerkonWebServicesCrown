@@ -175,9 +175,9 @@
                 @if (!isAdmin)
                 {
                     <div class="nav-item">
-                        <a class="nav-link @Active("/feedback")" href="/feedback">
+                        <a class="nav-link @(path.StartsWith("/feedback", StringComparison.Ordinal) ? "active" : "")" href="/feedback">
                             <span class="bi bi-chat-dots-nav-menu nav-menu-icon" aria-hidden="true"></span>
-                            <span class="nav-menu-text">Сообщить об ошибке</span>
+                            <span class="nav-menu-text">Обращения</span>
                         </a>
                     </div>
                 }

@@ -32,9 +32,10 @@ else
         <table class="table crown-table">
             <thead>
             <tr>
-                <th>Когда</th>
+                <th>Обновлено</th>
                 <th>Кто</th>
                 <th>Раздел</th>
+                <th>Статус</th>
                 <th>Сообщение</th>
                 <th class="num">Файлы</th>
             </tr>
@@ -44,9 +45,10 @@ else
             {
                 <tr class="crown-row-link" data-href="/admin/feedback/@item.Id" style="cursor:pointer"
                     onclick="if(!event.target.closest('a,button')) location.href=this.dataset.href">
-                    <td class="col-date">@Model.FmtWhen(item.CreatedAt)</td>
+                    <td class="col-date">@Model.FmtWhen(item.LastActivityAt == default ? item.CreatedAt : item.LastActivityAt)</td>
                     <td>@item.DisplayName</td>
                     <td>@(string.IsNullOrEmpty(item.SectionLabel) ? "—" : item.SectionLabel)</td>
+                    <td>@(item.AwaitingStaff ? "Ждёт ответа" : "Ожидает пользователя")</td>
                     <td>@item.BodyPreview</td>
                     <td class="num">@(item.AttachmentCount > 0 ? item.AttachmentCount.ToString() : "—")</td>
                 </tr>

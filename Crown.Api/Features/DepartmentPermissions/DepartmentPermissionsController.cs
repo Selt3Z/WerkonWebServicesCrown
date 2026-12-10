@@ -80,6 +80,7 @@ public sealed class DepartmentPermissionsController : ControllerBase
             user.CanViewSpecialVehicles = row.CanViewSpecialVehicles;
             user.CanViewWarehouse = row.CanViewWarehouse;
             user.CanViewSummary = row.CanViewSummary;
+            user.CanViewAllRequests = row.CanViewAllRequests;
             user.CanViewBrigadeRating = row.CanViewBrigadeRating;
             user.CanOperateBrigadeRating = row.CanOperateBrigadeRating;
             user.DocumentationEnabled = row.DocumentationEnabled;
@@ -119,6 +120,7 @@ public sealed class DepartmentPermissionsController : ControllerBase
         CanViewSpecialVehicles = x.CanViewSpecialVehicles,
         CanViewWarehouse = x.CanViewWarehouse,
         CanViewSummary = x.CanViewSummary,
+        CanViewAllRequests = x.CanViewAllRequests,
         CanViewBrigadeRating = x.CanViewBrigadeRating,
         CanOperateBrigadeRating = x.CanOperateBrigadeRating,
         DocumentationEnabled = x.DocumentationEnabled

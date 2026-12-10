@@ -1101,10 +1101,15 @@ public sealed class BrigadeRatingController(
         var earliestInsp = await db.BrigadeInspections.AsNoTracking()
             .Select(x => (DateOnly?)x.ReportDate)
             .MinAsync(cancellationToken);
-        var earliestDate = earliestStop is null ? earliestInsp
-            : earliestInsp is null ? earliestStop
-            : earliestStop < earliestInsp ? earliestStop : earliestInsp;
-        var earliestYear = earliestDate?.Year ?? time.GetToday().Year;
+        var earliestSv = await db.SupervisorVisits.AsNoTracking()
+            .Select(x => (DateOnly?)x.VisitDate)
+            .MinAsync(cancellationToken);
+        var earliestDate = new[] { earliestStop, earliestInsp, earliestSv }
+            .Where(x => x is not null)
+            .Select(x => x!.Value)
+            .DefaultIfEmpty(time.GetToday())
+            .Min();
+        var earliestYear = earliestDate.Year;
 
         var rows = await ScopeStoppages(db.BrigadeStoppages.AsNoTracking()
                 .Include(x => x.Remarks)
@@ -1139,9 +1144,9 @@ public sealed class BrigadeRatingController(
         var remarkFlat = rows.SelectMany(x => x.Remarks).ToList();
         var resolved = remarkFlat.Count(x => x.IsResolved);
         var unresolved = remarkFlat.Count(x => !x.IsResolved);
-        var totalHours = rows.Sum(x => x.Hours);
+        // Часы карточки/рейтинга: остановки + «Остановка работ, ч» из сводки СВ.
 
-        // Проверки + ППК (закрытие претензии = FixDate / manual на родителе).
+        // Проверки + ППК (закрытие нарушения = FixDate / manual на родителе).
         var inspections = await db.BrigadeInspections.AsNoTracking()
             .Include(x => x.Remarks)
             .Where(x => x.ReportDate >= start && x.ReportDate <= end)
@@ -1151,17 +1156,30 @@ public sealed class BrigadeRatingController(
             .Where(x => x.ReportDate >= prevStart && x.ReportDate <= prevEnd)
             .ToListAsync(cancellationToken);
 
+        // Сводка супервайзера — нарушения без флага «устранено» считаем открытыми.
+        var svVisits = await db.SupervisorVisits.AsNoTracking()
+            .Include(x => x.Violations)
+            .Where(x => x.VisitDate >= start && x.VisitDate <= end)
+            .ToListAsync(cancellationToken);
+        var prevSvVisits = await db.SupervisorVisits.AsNoTracking()
+            .Include(x => x.Violations)
+            .Where(x => x.VisitDate >= prevStart && x.VisitDate <= prevEnd)
+            .ToListAsync(cancellationToken);
+
         static bool InspectionClaimResolved(BrigadeInspection insp) =>
             insp.FixDate is not null || insp.FixDateIsManual;
 
-        // Претензии = пункты остановок + замечания всех проверок/ППК.
+        // Нарушения = остановки + проверки/ППК + сводка СВ.
         var inspClaimTexts = inspections
             .SelectMany(insp => insp.Remarks.Select(r => (Text: r.Text, Resolved: InspectionClaimResolved(insp))))
             .ToList();
         var stopClaimTexts = remarkFlat
             .Select(r => (Text: r.Text, Resolved: r.IsResolved))
             .ToList();
-        var allClaimTexts = stopClaimTexts.Concat(inspClaimTexts).ToList();
+        var svClaimTexts = svVisits
+            .SelectMany(v => v.Violations.Select(x => (Text: x.ViolationTypeText, Resolved: false)))
+            .ToList();
+        var allClaimTexts = stopClaimTexts.Concat(inspClaimTexts).Concat(svClaimTexts).ToList();
         var claimCount = allClaimTexts.Count;
         var resolvedClaims = allClaimTexts.Count(x => x.Resolved);
         var unresolvedClaims = claimCount - resolvedClaims;
@@ -1169,42 +1187,60 @@ public sealed class BrigadeRatingController(
         var prevInspClaimTexts = prevInspections
             .SelectMany(insp => insp.Remarks.Select(r => (Text: r.Text, Resolved: InspectionClaimResolved(insp))))
             .ToList();
+        var prevSvClaimTexts = prevSvVisits
+            .SelectMany(v => v.Violations.Select(x => (Text: x.ViolationTypeText, Resolved: false)))
+            .ToList();
         // Предыдущий период по остановкам уже посчитан (prevRemarkCount / prevResolved).
-        var prevClaimCount = prevRemarkCount + prevInspClaimTexts.Count;
+        var prevClaimCount = prevRemarkCount + prevInspClaimTexts.Count + prevSvClaimTexts.Count;
         var prevResolvedClaims = prevResolved + prevInspClaimTexts.Count(x => x.Resolved);
         var prevUnresolvedClaims = prevClaimCount - prevResolvedClaims;
 
         // Имя бригады для UI — всегда live (снимок в строке остановки мог быть без №).
         var liveNames = await LoadBrigadeDisplayNamesAsync(
-            rows.Select(x => x.BrigadeUserId).Concat(inspections.Select(x => x.BrigadeUserId)),
+            rows.Select(x => x.BrigadeUserId)
+                .Concat(inspections.Select(x => x.BrigadeUserId))
+                .Concat(svVisits.Select(x => x.BrigadeUserId)),
             cancellationToken);
 
         var stoppageByBrigade = rows.GroupBy(x => x.BrigadeUserId).ToDictionary(g => g.Key, g => g.ToList());
         var claimsByBrigade = inspections.GroupBy(x => x.BrigadeUserId).ToDictionary(g => g.Key, g => g.ToList());
-        var allBrigadeIds = stoppageByBrigade.Keys.Union(claimsByBrigade.Keys).ToList();
+        var svByBrigade = svVisits.GroupBy(x => x.BrigadeUserId).ToDictionary(g => g.Key, g => g.ToList());
+        var allBrigadeIds = stoppageByBrigade.Keys
+            .Union(claimsByBrigade.Keys)
+            .Union(svByBrigade.Keys)
+            .ToList();
 
         var ranking = allBrigadeIds
             .Select(id =>
             {
                 stoppageByBrigade.TryGetValue(id, out var stops);
                 claimsByBrigade.TryGetValue(id, out var insps);
+                svByBrigade.TryGetValue(id, out var svs);
                 stops ??= [];
                 insps ??= [];
+                svs ??= [];
 
                 var stopRemarks = stops.SelectMany(x => x.Remarks).ToList();
                 var openStop = stopRemarks.Count(r => !r.IsResolved);
-                var hours = stops.Sum(x => x.Hours);
+                var svViolations = svs.SelectMany(x => x.Violations).ToList();
+                var stoppageHours = stops.Sum(x => x.Hours);
                 var stoppages = stops.Count;
                 var inspRemarks = insps.SelectMany(x => x.Remarks).ToList();
                 var openInsp = insps.Sum(i => InspectionClaimResolved(i) ? 0 : i.Remarks.Count);
-                var claimTotal = stopRemarks.Count + inspRemarks.Count;
-                var openClaim = openStop + openInsp;
+                var openSv = svViolations.Count; // в сводке СВ нет флага устранения
+                var claimTotal = stopRemarks.Count + inspRemarks.Count + svViolations.Count;
+                var openClaim = openStop + openInsp + openSv;
+                var resolvedClaim = claimTotal - openClaim;
+                var penaltyHours = svViolations.Sum(x => x.PenaltyHours);
+                var penaltyCount = svViolations.Count(x => x.PenaltyHours > 0);
                 var master = stops.FirstOrDefault()?.MasterName
                     ?? insps.FirstOrDefault()?.MasterName
                     ?? string.Empty;
                 var snapshotName = stops.FirstOrDefault()?.BrigadeName
+                    ?? svs.FirstOrDefault()?.BrigadeName
                     ?? string.Empty;
-                var score = openClaim * 10m + hours + stoppages;
+                // Скор = часы остановок + часы штрафов СВ (больше = хуже). Остальное только info.
+                var score = stoppageHours + penaltyHours;
                 return new BrigadeRankItemResponse
                 {
                     BrigadeUserId = id,
@@ -1215,7 +1251,11 @@ public sealed class BrigadeRatingController(
                     UnresolvedRemarkCount = openStop,
                     ClaimCount = claimTotal,
                     UnresolvedClaimCount = openClaim,
-                    TotalHours = hours,
+                    ResolvedClaimCount = resolvedClaim,
+                    InspectionCount = insps.Count,
+                    PenaltyCount = penaltyCount,
+                    PenaltyHours = penaltyHours,
+                    TotalHours = stoppageHours,
                     Score = score
                 };
             })
@@ -1223,7 +1263,7 @@ public sealed class BrigadeRatingController(
             .ThenBy(x => x.BrigadeName)
             .ToList();
 
-        // Топ претензий — остановки + проверки + ППК.
+        // Топ нарушений — остановки + проверки + ППК + сводка СВ.
         var topClaims = allClaimTexts
             .Where(x => !string.IsNullOrWhiteSpace(x.Text))
             .GroupBy(x => x.Text.Trim(), StringComparer.OrdinalIgnoreCase)
@@ -1286,7 +1326,7 @@ public sealed class BrigadeRatingController(
             RemarkCount = remarkFlat.Count,
             ResolvedRemarkCount = resolved,
             UnresolvedRemarkCount = unresolved,
-            TotalHours = totalHours,
+            TotalHours = rows.Sum(x => x.Hours) + svVisits.SelectMany(v => v.Violations).Sum(x => x.StopHours),
             ResolutionRatePercent = Percent(resolved, remarkFlat.Count),
             AverageHours = AverageHours(rows),
             ClaimCount = claimCount,
@@ -1455,6 +1495,33 @@ public sealed class BrigadeRatingController(
                     Hours = null,
                     Summary = InspectionKindLabel(insp.Kind),
                     InspectionKind = insp.Kind.ToString()
+                });
+            }
+
+            var svVisits = await db.SupervisorVisits.AsNoTracking()
+                .Include(x => x.Violations)
+                .Where(x => x.VisitDate >= start && x.VisitDate <= end)
+                .ToListAsync(cancellationToken);
+            var svNames = await LoadBrigadeDisplayNamesAsync(
+                svVisits.Select(x => x.BrigadeUserId),
+                cancellationToken);
+
+            foreach (var visit in svVisits
+                .Where(x => x.Violations.Any(v =>
+                    string.Equals(v.ViolationTypeText.Trim(), matchKey, StringComparison.OrdinalIgnoreCase)))
+                .OrderByDescending(x => x.VisitDate))
+            {
+                var matchedHours = visit.Violations
+                    .Where(v => string.Equals(v.ViolationTypeText.Trim(), matchKey, StringComparison.OrdinalIgnoreCase))
+                    .Sum(v => v.StopHours);
+                items.Add(new BrigadeTopDetailItemResponse
+                {
+                    Source = "supervisor",
+                    Id = visit.Id,
+                    ReportDate = visit.VisitDate,
+                    BrigadeName = ResolveBrigadeDisplayName(visit.BrigadeUserId, visit.BrigadeName, svNames),
+                    Hours = matchedHours == 0 ? null : matchedHours,
+                    Summary = "Сводка СВ"
                 });
             }
 
