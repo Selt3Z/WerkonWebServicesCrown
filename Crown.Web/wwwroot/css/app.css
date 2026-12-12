@@ -4156,8 +4156,21 @@ button.app-user-role.app-user-role-link:focus-visible {
     grid-template-columns: repeat(5, minmax(0, 1fr));
 }
 
+/* Плитки рейтинга — одна строка на широком экране. */
+.summary-cards-grid.summary-cards-one-row {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+}
+
 @media (max-width: 1100px) {
     .summary-cards-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .summary-cards-grid.summary-cards-one-row {
+        grid-auto-flow: row;
+        grid-auto-columns: auto;
         grid-template-columns: repeat(3, minmax(0, 1fr));
     }
 }
@@ -4167,6 +4180,12 @@ button.app-user-role.app-user-role-link:focus-visible {
     .summary-cards-grid {
         grid-template-columns: repeat(3, minmax(0, 1fr));
         gap: 0.5rem;
+    }
+
+    .summary-cards-grid.summary-cards-one-row {
+        grid-auto-flow: row;
+        grid-auto-columns: auto;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
     }
 
     .summary-cards-grid .summary-card {

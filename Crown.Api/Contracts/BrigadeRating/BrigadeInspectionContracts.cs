@@ -41,6 +41,10 @@ public class BrigadeInspectionListItemResponse
     // Pdk
     public string? FixResponsibleText { get; set; }
 
+    // Okn
+    public string? PrescriptionNumber { get; set; }
+    public DateOnly? ReportSentDate { get; set; }
+
     // Pbiot
     public string? FixReportText { get; set; }
     public Guid? FixResponsiblePersonId { get; set; }
@@ -131,6 +135,10 @@ public sealed class SaveBrigadeInspectionRequest
 
     // Pdk
     public string? FixResponsibleText { get; set; }
+
+    // Okn
+    public string? PrescriptionNumber { get; set; }
+    public DateOnly? ReportSentDate { get; set; }
 
     // Pbiot
     public string? FixReportText { get; set; }

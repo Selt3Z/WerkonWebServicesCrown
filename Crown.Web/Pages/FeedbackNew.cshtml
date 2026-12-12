@@ -38,8 +38,10 @@
 
     <div class="mb-2">
         <label class="form-label" for="fb-files">Вложения</label>
-        <input id="fb-files" class="form-control" type="file" name="Files" multiple />
-        <div class="form-text">Скриншоты, логи — по желанию. Лимит размера — в настройках системы.</div>
+        <input id="fb-files" class="form-control" type="file" name="Files" multiple
+               data-max-mb="@Model.MaxAttachmentFileMb"
+               data-max-bytes="@(Model.MaxAttachmentFileMb * 1024L * 1024L)" />
+        <div class="form-text">Скриншоты, логи — по желанию. Максимальный размер каждого файла: @Model.MaxAttachmentFileMb МБ.</div>
     </div>
 
     <div class="crown-form-actions">

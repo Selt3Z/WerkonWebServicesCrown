@@ -667,6 +667,18 @@ public sealed class StoppageActItem
     public int? UsageCount { get; set; }
 }
 
+public sealed class StoppageActItemUsage
+{
+    public string Source { get; set; } = string.Empty;
+    public Guid RecordId { get; set; }
+    public string Kind { get; set; } = string.Empty;
+    public DateOnly ReportDate { get; set; }
+    public string Brigade { get; set; } = string.Empty;
+    public int? SequenceNo { get; set; }
+    public string? Comment { get; set; }
+    public bool? IsResolved { get; set; }
+}
+
 public sealed class SaveStoppageActItemRequest
 {
     public string Text { get; set; } = string.Empty;
@@ -693,6 +705,13 @@ public sealed class CatalogLinesImportResult
 {
     public int Parsed { get; set; }
     public int Imported { get; set; }
+    public int SkippedDuplicates { get; set; }
+}
+
+public sealed class CatalogLinesImportAnalyzeResult
+{
+    public int Parsed { get; set; }
+    public int WouldImport { get; set; }
     public int SkippedDuplicates { get; set; }
 }
 
@@ -815,7 +834,8 @@ public enum BrigadeInspectionKind
     Supervising = 1,
     Pdk = 2,
     Pbiot = 3,
-    Ppk = 4
+    Ppk = 4,
+    Okn = 5
 }
 
 public enum BrigadeInspectionOutcome
@@ -859,6 +879,8 @@ public class BrigadeInspectionListItem
     public Guid? DepartmentUserId { get; set; }
     public string? DepartmentName { get; set; }
     public string? FixResponsibleText { get; set; }
+    public string? PrescriptionNumber { get; set; }
+    public DateOnly? ReportSentDate { get; set; }
     public string? FixReportText { get; set; }
     public Guid? FixResponsiblePersonId { get; set; }
     public string? FixResponsibleName { get; set; }
@@ -916,6 +938,8 @@ public sealed class SaveBrigadeInspectionRequest
     public bool StopPoint { get; set; }
     public bool HasExplanation { get; set; }
     public string? FixResponsibleText { get; set; }
+    public string? PrescriptionNumber { get; set; }
+    public DateOnly? ReportSentDate { get; set; }
     public string? FixReportText { get; set; }
     public Guid? FixResponsiblePersonId { get; set; }
     public string? FixResponsibleName { get; set; }
@@ -951,6 +975,8 @@ public sealed class BrigadeRatingDashboard
     public int UnresolvedClaimCount { get; set; }
     public decimal ClaimResolutionRatePercent { get; set; }
     public int InspectionCount { get; set; }
+    public int PpkCount { get; set; }
+    public int UppCount { get; set; }
     public BrigadeRatingPeriodComparison PeriodComparison { get; set; } = new();
     public List<BrigadeDailyTrendPoint> DailyTrend { get; set; } = [];
     public List<StopperTopItem> TopStoppers { get; set; } = [];
@@ -1009,6 +1035,8 @@ public sealed class BrigadeRankItem
     public int UnresolvedClaimCount { get; set; }
     public int ResolvedClaimCount { get; set; }
     public int InspectionCount { get; set; }
+    public int PpkCount { get; set; }
+    public int UppCount { get; set; }
     public int PenaltyCount { get; set; }
     public decimal PenaltyHours { get; set; }
     public decimal TotalHours { get; set; }
@@ -1083,6 +1111,8 @@ public sealed class SpreadsheetImportCommitRequest
     public int? FixDateColumn { get; set; }
     public int? FixReportColumn { get; set; }
     public int? FixResponsibleColumn { get; set; }
+    public int? PrescriptionNumberColumn { get; set; }
+    public int? ReportSentColumn { get; set; }
 }
 
 public sealed class SpreadsheetImportCommitResult
@@ -1093,10 +1123,24 @@ public sealed class SpreadsheetImportCommitResult
     public List<SpreadsheetImportRowError> ErrorRows { get; set; } = [];
 }
 
+public sealed class SpreadsheetImportAnalyzeResult
+{
+    public int TotalRows { get; set; }
+    public int OkRows { get; set; }
+    public int Skipped { get; set; }
+    public int Errors { get; set; }
+    public int MergedRows { get; set; }
+    public int Duplicates { get; set; }
+    public List<string> MissingBrigades { get; set; } = [];
+    public List<string> MissingLocations { get; set; } = [];
+    public List<SpreadsheetImportRowError> SampleErrors { get; set; } = [];
+}
+
 public sealed class SpreadsheetImportRowError
 {
     public int RowNumber { get; set; }
     public string Code { get; set; } = string.Empty;
+    public string? Detail { get; set; }
 }
 
 // ---------- Сводка супервайзера ----------
@@ -1208,6 +1252,18 @@ public sealed class SupervisorSummaryImportCommitRequest
     public int? PenaltyHoursColumn { get; set; }
     public int? FixProposalColumn { get; set; }
     public int? NoteColumn { get; set; }
+}
+
+public sealed class SupervisorSummaryImportAnalyzeResult
+{
+    public int TotalRows { get; set; }
+    public int SkipNotMasterneft { get; set; }
+    public int ErrorRows { get; set; }
+    public int OkRows { get; set; }
+    public int EstimatedVisits { get; set; }
+    public int DuplicateVisits { get; set; }
+    public List<string> MissingBrigades { get; set; } = [];
+    public List<SpreadsheetImportRowError> SampleErrors { get; set; } = [];
 }
 
 public sealed class SaveUserRequest

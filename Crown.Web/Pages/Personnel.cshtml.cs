@@ -69,6 +69,8 @@ public sealed class PersonnelModel(CrownApiClient api) : PageModel
         }
 
         Response.Headers["X-Has-More"] = hasMore ? "true" : "false";
+        ViewData["ShowPersonnelOwner"] = IsStaff && OwnerUserId is null;
+        ViewData["PersonnelFromAll"] = IsStaff && OwnerUserId is null;
         return Partial("_PersonnelRows", items);
     }
 
@@ -86,6 +88,8 @@ public sealed class PersonnelModel(CrownApiClient api) : PageModel
         }
 
         Response.Headers["X-Has-More"] = hasMore ? "true" : "false";
+        ViewData["ShowPersonnelOwner"] = IsStaff && OwnerUserId is null;
+        ViewData["PersonnelFromAll"] = IsStaff && OwnerUserId is null;
         return Partial("_PersonnelCards", items);
     }
 
@@ -103,11 +107,6 @@ public sealed class PersonnelModel(CrownApiClient api) : PageModel
 
     private async Task<(List<PersonnelPerson> Items, bool HasMore, string? Error, bool Challenge)> LoadAsync(int skip)
     {
-        if (IsStaff && OwnerUserId is null)
-        {
-            return ([], false, null, false);
-        }
-
         var url = UiHelpers.BuildUrl(
             "api/personnel",
             ("ownerUserId", EffectiveOwnerQuery()),

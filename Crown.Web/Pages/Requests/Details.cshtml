@@ -437,7 +437,10 @@
               class="form-panel crown-upload-form">
             <div class="mb-3">
                 <label class="form-label" for="attachment-file">Файл</label>
-                <input class="form-control" type="file" id="attachment-file" name="file" required />
+                <input class="form-control" type="file" id="attachment-file" name="file" required
+                       data-max-mb="@Model.MaxAttachmentFileMb"
+                       data-max-bytes="@(Model.MaxAttachmentFileMb * 1024L * 1024L)" />
+                <div class="form-text">Максимальный размер файла: @Model.MaxAttachmentFileMb МБ.</div>
             </div>
             <button type="submit" class="btn btn-success">Загрузить</button>
         </form>

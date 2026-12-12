@@ -7,4 +7,7 @@ public sealed class SpreadsheetImportRowError
 
     /// <summary>Код причины ошибки в строке (например, name_required).</summary>
     public string Code { get; set; } = string.Empty;
+
+    /// <summary>Уточнение: значение ячейки, номер бригады и т.п.</summary>
+    public string? Detail { get; set; }
 }

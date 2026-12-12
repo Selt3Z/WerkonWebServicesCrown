@@ -24,7 +24,7 @@
         <div class="filter-field filter-field-inline filter-field-grow">
             <label class="form-label" for="cat-owner">Подразделение (каталог)</label>
             <select id="cat-owner" class="form-select" name="ownerUserId" onchange="this.form.requestSubmit()">
-                <option value="">— выберите инициатора —</option>
+                <option value="">— выберите подразделение —</option>
                 @foreach (var u in Model.Owners)
                 {
                     if (Model.OwnerUserId == u.Id)

@@ -25,6 +25,19 @@ public sealed class StoppageActItemResponse
     public int? UsageCount { get; set; }
 }
 
+/// <summary>Запись, в которой использован пункт справочника.</summary>
+public sealed class StoppageActItemUsageResponse
+{
+    public string Source { get; set; } = string.Empty;
+    public Guid RecordId { get; set; }
+    public string Kind { get; set; } = string.Empty;
+    public DateOnly ReportDate { get; set; }
+    public string Brigade { get; set; } = string.Empty;
+    public int? SequenceNo { get; set; }
+    public string? Comment { get; set; }
+    public bool? IsResolved { get; set; }
+}
+
 public sealed class SaveStoppageActItemRequest
 {
     public string Text { get; set; } = string.Empty;
@@ -52,6 +65,14 @@ public sealed class CatalogLinesImportResponse
 {
     public int Parsed { get; set; }
     public int Imported { get; set; }
+    public int SkippedDuplicates { get; set; }
+}
+
+/// <summary>Сухой прогон импорта справочника пунктов акта / работ.</summary>
+public sealed class CatalogLinesImportAnalyzeResponse
+{
+    public int Parsed { get; set; }
+    public int WouldImport { get; set; }
     public int SkippedDuplicates { get; set; }
 }
 
@@ -201,7 +222,14 @@ public sealed class BrigadeRatingDashboardResponse
     public int ResolvedClaimCount { get; set; }
     public int UnresolvedClaimCount { get; set; }
     public decimal ClaimResolutionRatePercent { get; set; }
+    /// <summary>Проверки без ППК плюс записи сводки СВ.</summary>
     public int InspectionCount { get; set; }
+
+    /// <summary>Число записей ППК за период.</summary>
+    public int PpkCount { get; set; }
+
+    /// <summary>Число записей с флагом УПП (проверки и ППК).</summary>
+    public int UppCount { get; set; }
 
     public BrigadeRatingPeriodComparisonResponse PeriodComparison { get; set; } = new();
     public List<BrigadeDailyTrendPointResponse> DailyTrend { get; set; } = [];
@@ -273,8 +301,14 @@ public sealed class BrigadeRankItemResponse
     public int UnresolvedClaimCount { get; set; }
     public int ResolvedClaimCount { get; set; }
 
-    /// <summary>Число проверок/ППК за период (только отображение, в скор не входит).</summary>
+    /// <summary>Проверки без ППК плюс записи сводки СВ за период.</summary>
     public int InspectionCount { get; set; }
+
+    /// <summary>Число записей ППК за период.</summary>
+    public int PpkCount { get; set; }
+
+    /// <summary>Число записей с флагом УПП.</summary>
+    public int UppCount { get; set; }
 
     /// <summary>Число нарушений сводки СВ с PenaltyHours &gt; 0.</summary>
     public int PenaltyCount { get; set; }

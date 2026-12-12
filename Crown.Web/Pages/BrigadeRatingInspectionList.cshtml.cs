@@ -39,6 +39,11 @@ public sealed class BrigadeRatingInspectionListModel(CrownApiClient api, AppTime
     [BindProperty(SupportsGet = true)]
     public int? Month { get; set; }
 
+    [BindProperty(SupportsGet = true)]
+    public Guid? BrigadeUserId { get; set; }
+
+    public string? BrigadeFilterName { get; private set; }
+
     public BrigadeInspectionKind InspectionKind { get; private set; }
 
     public string Title { get; private set; } = "Проверки";
@@ -57,7 +62,17 @@ public sealed class BrigadeRatingInspectionListModel(CrownApiClient api, AppTime
         UiHelpers.BuildUrl(
             $"/brigade-rating/inspections/{Kind}",
             ("period", period),
-            ("year", period == "year" ? Year?.ToString() : null));
+            ("year", period == "year" ? Year?.ToString() : null),
+            ("brigadeUserId", BrigadeUserId?.ToString()));
+
+    public string ClearBrigadeUrl =>
+        UiHelpers.BuildUrl(
+            $"/brigade-rating/inspections/{Kind}",
+            ("period", Period),
+            ("from", Period == "custom" ? From?.ToString("yyyy-MM-dd") : null),
+            ("to", Period == "custom" ? To?.ToString("yyyy-MM-dd") : null),
+            ("year", Period is "month" or "year" ? Year?.ToString() : null),
+            ("month", Period == "month" ? Month?.ToString() : null));
 
     public string KindUrl(string kindSlug) =>
         UiHelpers.BuildUrl(
@@ -66,7 +81,8 @@ public sealed class BrigadeRatingInspectionListModel(CrownApiClient api, AppTime
             ("from", Period == "custom" ? From?.ToString("yyyy-MM-dd") : null),
             ("to", Period == "custom" ? To?.ToString("yyyy-MM-dd") : null),
             ("year", Period is "month" or "year" ? Year?.ToString() : null),
-            ("month", Period == "month" ? Month?.ToString() : null));
+            ("month", Period == "month" ? Month?.ToString() : null),
+            ("brigadeUserId", BrigadeUserId?.ToString()));
 
     public async Task<IActionResult> OnGetAsync()
     {
@@ -114,6 +130,11 @@ public sealed class BrigadeRatingInspectionListModel(CrownApiClient api, AppTime
         Items = items;
         HasMore = hasMore;
         Error = error;
+        if (BrigadeUserId is Guid bid && bid != Guid.Empty)
+        {
+            BrigadeFilterName = items.FirstOrDefault(x => x.BrigadeUserId == bid)?.BrigadeNumber;
+        }
+
         return Page();
     }
 
@@ -166,12 +187,14 @@ public sealed class BrigadeRatingInspectionListModel(CrownApiClient api, AppTime
                 "api/brigade-rating/inspections/export.xlsx",
                 ("kind", kind.ToString()),
                 ("from", From?.ToString("yyyy-MM-dd")),
-                ("to", To?.ToString("yyyy-MM-dd")))
+                ("to", To?.ToString("yyyy-MM-dd")),
+                ("brigadeUserId", BrigadeUserId?.ToString()))
             : UiHelpers.BuildUrl(
                 "api/brigade-rating/inspections/export.xlsx",
                 ("kind", kind.ToString()),
                 ("from", ResolveExportFrom(Period, Year, Month, today)?.ToString("yyyy-MM-dd")),
-                ("to", ResolveExportTo(Period, Year, Month, today)?.ToString("yyyy-MM-dd")));
+                ("to", ResolveExportTo(Period, Year, Month, today)?.ToString("yyyy-MM-dd")),
+                ("brigadeUserId", BrigadeUserId?.ToString()));
 
         var response = await api.OpenDownloadAsync(url, HttpContext.RequestAborted);
         if (response is null)
@@ -206,6 +229,7 @@ public sealed class BrigadeRatingInspectionListModel(CrownApiClient api, AppTime
             ("to", Period == "custom" ? To?.ToString("yyyy-MM-dd") : null),
             ("year", Period is "month" or "year" ? Year?.ToString() : null),
             ("month", Period == "month" ? Month?.ToString() : null),
+            ("brigadeUserId", BrigadeUserId?.ToString()),
             ("skip", skip.ToString()),
             ("take", UiHelpers.PageSize.ToString()));
 
@@ -241,6 +265,11 @@ public sealed class BrigadeRatingInspectionListModel(CrownApiClient api, AppTime
                 kind = BrigadeInspectionKind.Pdk;
                 title = "ПДК";
                 addKind = "Pdk";
+                return true;
+            case "okn":
+                kind = BrigadeInspectionKind.Okn;
+                title = "ОКН";
+                addKind = "Okn";
                 return true;
             case "pbiot":
                 kind = BrigadeInspectionKind.Pbiot;

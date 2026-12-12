@@ -18,6 +18,25 @@ public sealed class AdminFeedbackDetailModel(CrownApiClient api, AppTime appTime
 
     public async Task<IActionResult> OnGetAsync(Guid id) => await LoadAsync(id);
 
+    public async Task<IActionResult> OnPostDeleteAsync(Guid id)
+    {
+        var result = await api.DeleteAsync($"api/feedback/{id}", HttpContext.RequestAborted);
+        if (result.IsUnauthorized)
+        {
+            return Challenge();
+        }
+
+        if (!result.Ok)
+        {
+            Error = result.Error ?? "Не удалось удалить обращение.";
+            await LoadAsync(id);
+            return Page();
+        }
+
+        TempData["Ok"] = "Обращение удалено.";
+        return Redirect("/admin/feedback");
+    }
+
     public async Task<IActionResult> OnPostReplyAsync(Guid id)
     {
         var body = (ReplyBody ?? string.Empty).Trim();

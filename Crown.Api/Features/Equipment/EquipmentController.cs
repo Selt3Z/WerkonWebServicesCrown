@@ -279,6 +279,27 @@ public sealed class EquipmentController : ControllerBase
         }
     }
 
+    [HttpPost("import/analyze")]
+    [RequestSizeLimit(8 * 1024 * 1024)]
+    public async Task<ActionResult<SpreadsheetImportAnalyzeResponse>> AnalyzeImport(
+        [FromBody] SpreadsheetImportCommitRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (!await CanWriteEquipmentAsync(cancellationToken))
+        {
+            return Forbid();
+        }
+
+        try
+        {
+            return Ok(await _import.AnalyzeAsync(request, cancellationToken));
+        }
+        catch (SpreadsheetImportException ex)
+        {
+            return BadRequest(ApiErrors.FromCode(ex.Code));
+        }
+    }
+
     [HttpPost("import/commit")]
     [RequestSizeLimit(8 * 1024 * 1024)]
     public async Task<ActionResult<SpreadsheetImportCommitResponse>> CommitImport(

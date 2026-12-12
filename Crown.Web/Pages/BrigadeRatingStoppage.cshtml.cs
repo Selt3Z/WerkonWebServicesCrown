@@ -516,7 +516,7 @@ public sealed class BrigadeRatingStoppageModel(CrownApiClient api, AppTime time)
             MasterName = masterName,
             NewMasterFullName = masterNewName,
             NewMasterPosition = masterNewName is null ? null : Clean(Input.NewMasterPosition),
-            Well = Input.Kind == BrigadeInspectionKind.Pdk ? null : Clean(Input.Well),
+            Well = Input.Kind is BrigadeInspectionKind.Pdk or BrigadeInspectionKind.Okn ? null : Clean(Input.Well),
             DepartmentUserId = Input.DepartmentUserId,
             CheckerPersonId = checkerPersonId,
             CheckerName = checkerName,
@@ -542,6 +542,10 @@ public sealed class BrigadeRatingStoppageModel(CrownApiClient api, AppTime time)
                 break;
             case BrigadeInspectionKind.Pdk:
                 payload.FixResponsibleText = Clean(Input.FixResponsibleText);
+                break;
+            case BrigadeInspectionKind.Okn:
+                payload.PrescriptionNumber = Clean(Input.PrescriptionNumber);
+                payload.ReportSentDate = Input.ReportSentDate;
                 break;
             case BrigadeInspectionKind.Pbiot:
                 payload.FixReportText = Clean(Input.FixReportText);
@@ -925,6 +929,8 @@ public sealed class BrigadeRatingStoppageModel(CrownApiClient api, AppTime time)
         StopPoint = d.StopPoint,
         HasExplanation = d.HasExplanation,
         FixResponsibleText = d.FixResponsibleText,
+        PrescriptionNumber = d.PrescriptionNumber,
+        ReportSentDate = d.ReportSentDate,
         FixReportText = d.FixReportText,
         FixResponsiblePersonId = d.FixResponsiblePersonId,
         FixResponsibleName = d.FixResponsibleName,
@@ -991,6 +997,8 @@ public sealed class BrigadeRatingStoppageModel(CrownApiClient api, AppTime time)
         public bool StopPoint { get; set; }
         public bool HasExplanation { get; set; }
         public string? FixResponsibleText { get; set; }
+        public string? PrescriptionNumber { get; set; }
+        public DateOnly? ReportSentDate { get; set; }
         public string? FixReportText { get; set; }
         public Guid? FixResponsiblePersonId { get; set; }
         public string? FixResponsibleName { get; set; }

@@ -150,6 +150,136 @@ public sealed class EquipmentAssetImportService
         return response;
     }
 
+    /// <summary>Сухой прогон импорта оборудования без записи.</summary>
+    public async Task<SpreadsheetImportAnalyzeResponse> AnalyzeAsync(
+        SpreadsheetImportCommitRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var data = SpreadsheetImportFileHelper.DecodeBase64(request.FileBase64);
+        SpreadsheetImportFileHelper.ValidateFile(data, fileName: null);
+
+        var response = new SpreadsheetImportAnalyzeResponse();
+        using var workbook = SpreadsheetImportFileHelper.OpenWorkbook(data);
+        var sheet = workbook.Worksheets.First();
+        var (lastRow, lastColumn) = SpreadsheetImportFileHelper.GetUsedBounds(sheet);
+
+        var nameCol = SpreadsheetImportFileHelper.RequireExcelColumn(request.NameColumn, lastColumn);
+        var invCol = SpreadsheetImportFileHelper.RequireExcelColumn(
+            request.InventoryNumberColumn ?? request.CodeColumn,
+            lastColumn);
+        var categoryCol = SpreadsheetImportFileHelper.ToExcelColumn(request.CategoryColumn, lastColumn);
+        var descriptionCol = SpreadsheetImportFileHelper.ToExcelColumn(request.DescriptionColumn, lastColumn);
+        var locationCol = SpreadsheetImportFileHelper.RequireExcelColumn(request.LocationColumn, lastColumn);
+
+        if (request.NameColumn == (request.InventoryNumberColumn ?? request.CodeColumn))
+        {
+            throw new SpreadsheetImportException(ApiErrorCodes.SpreadsheetImportMappingRequired);
+        }
+
+        var deptUsers = (await _users.GetUsersInRoleAsync(AppRoles.Department))
+            .Where(x => x.IsActive)
+            .ToList();
+
+        var existingInv = await _db.EquipmentAssets
+            .IgnoreQueryFilters()
+            .Select(x => x.InventoryNumber)
+            .ToListAsync(cancellationToken);
+        var invSet = new HashSet<string>(existingInv, StringComparer.OrdinalIgnoreCase);
+        var missingSeen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        for (var row = 2; row <= lastRow; row++)
+        {
+            var name = SpreadsheetImportFileHelper.ReadCell(sheet, row, nameCol);
+            var inv = SpreadsheetImportFileHelper.ReadCell(sheet, row, invCol);
+            var category = categoryCol.HasValue
+                ? SpreadsheetImportFileHelper.ReadCell(sheet, row, categoryCol.Value)
+                : string.Empty;
+            var description = descriptionCol.HasValue
+                ? SpreadsheetImportFileHelper.ReadCell(sheet, row, descriptionCol.Value)
+                : string.Empty;
+            var location = SpreadsheetImportFileHelper.ReadCell(sheet, row, locationCol);
+
+            if (string.IsNullOrWhiteSpace(name)
+                && string.IsNullOrWhiteSpace(inv)
+                && string.IsNullOrWhiteSpace(location)
+                && string.IsNullOrWhiteSpace(category)
+                && string.IsNullOrWhiteSpace(description))
+            {
+                continue;
+            }
+
+            response.TotalRows++;
+
+            if (string.IsNullOrWhiteSpace(name))
+            {
+                AddAnalyzeError(response, row, RowErrorNameRequired);
+                response.Skipped++;
+                continue;
+            }
+
+            if (string.IsNullOrWhiteSpace(inv))
+            {
+                AddAnalyzeError(response, row, RowErrorInvRequired);
+                response.Skipped++;
+                continue;
+            }
+
+            inv = inv.Trim();
+            if (!invSet.Add(inv))
+            {
+                AddAnalyzeError(response, row, RowErrorInvDuplicate, inv);
+                response.Skipped++;
+                response.Duplicates++;
+                continue;
+            }
+
+            if (string.IsNullOrWhiteSpace(location))
+            {
+                AddAnalyzeError(response, row, RowErrorLocationRequired);
+                response.Skipped++;
+                continue;
+            }
+
+            var locKey = location.Trim();
+            var dept = deptUsers.FirstOrDefault(u =>
+                string.Equals((u.DisplayName ?? string.Empty).Trim(), locKey, StringComparison.OrdinalIgnoreCase)
+                || string.Equals((u.UserName ?? string.Empty).Trim(), locKey, StringComparison.OrdinalIgnoreCase));
+            if (dept is null)
+            {
+                AddAnalyzeError(response, row, RowErrorLocationUnknown, locKey);
+                response.Skipped++;
+                if (missingSeen.Add(locKey) && response.MissingLocations.Count < 100)
+                {
+                    response.MissingLocations.Add(locKey);
+                }
+
+                continue;
+            }
+
+            response.OkRows++;
+        }
+
+        return response;
+    }
+
+    private static void AddAnalyzeError(
+        SpreadsheetImportAnalyzeResponse response,
+        int row,
+        string code,
+        string? detail = null)
+    {
+        response.Errors++;
+        if (response.SampleErrors.Count < SpreadsheetImportFileHelper.MaxErrorRowsReturned)
+        {
+            response.SampleErrors.Add(new SpreadsheetImportRowError
+            {
+                RowNumber = row,
+                Code = code,
+                Detail = detail
+            });
+        }
+    }
+
     private static void AddError(SpreadsheetImportCommitResponse response, int row, string code)
     {
         response.ErrorRows.Add(new SpreadsheetImportRowError { RowNumber = row, Code = code });

@@ -61,6 +61,12 @@ public sealed class SummaryController(
         }
 
         var canPickUser = User.IsInRole(AppRoles.Administrator) || User.IsInRole(AppRoles.Dispatcher);
+        // Админ и диспетчер без выбранного подразделения видят сводку по всем.
+        if (canPickUser && (userId is null || userId == Guid.Empty))
+        {
+            return Ok(await summary.BuildAllAsync(period, year, month, cancellationToken));
+        }
+
         var targetId = userId is Guid id && id != Guid.Empty ? id : currentId.Value;
 
         if (targetId != currentId.Value && !canPickUser)

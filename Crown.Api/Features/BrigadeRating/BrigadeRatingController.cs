@@ -224,6 +224,84 @@ public sealed class BrigadeRatingController(
         }
     }
 
+    [HttpGet("act-items/{id:guid}/usages")]
+    public async Task<ActionResult<List<StoppageActItemUsageResponse>>> ListActItemUsages(
+        Guid id,
+        CancellationToken cancellationToken)
+    {
+        if (!await CanViewAsync(cancellationToken))
+        {
+            return Forbid();
+        }
+
+        var exists = await db.StoppageActItems.AsNoTracking().AnyAsync(x => x.Id == id, cancellationToken);
+        if (!exists)
+        {
+            return NotFound();
+        }
+
+        var stoppages = await db.StoppageRemarks.AsNoTracking()
+            .Where(r => r.ActItemId == id)
+            .Select(r => new StoppageActItemUsageResponse
+            {
+                Source = "stoppage",
+                RecordId = r.BrigadeStoppageId,
+                Kind = "Остановка",
+                ReportDate = r.Stoppage.ReportDate,
+                Brigade = r.Stoppage.BrigadeName,
+                SequenceNo = null,
+                Comment = r.Comment,
+                IsResolved = r.IsResolved
+            })
+            .ToListAsync(cancellationToken);
+
+        var inspections = await db.BrigadeInspectionRemarks.AsNoTracking()
+            .Where(r => r.ActItemId == id)
+            .Select(r => new
+            {
+                r.InspectionId,
+                r.Inspection.Kind,
+                r.Inspection.ReportDate,
+                r.Inspection.BrigadeUserId,
+                r.Inspection.BrigadeNumberSnapshot,
+                r.Inspection.SequenceNo,
+                r.Comment
+            })
+            .ToListAsync(cancellationToken);
+
+        var brigadeIds = inspections.Select(x => x.BrigadeUserId).Distinct().ToList();
+        var brigadeNames = await db.Users.AsNoTracking()
+            .Where(u => brigadeIds.Contains(u.Id))
+            .Select(u => new { u.Id, u.DisplayName, u.UserName })
+            .ToListAsync(cancellationToken);
+        var nameById = brigadeNames.ToDictionary(x => x.Id, x => string.IsNullOrWhiteSpace(x.DisplayName) ? x.UserName ?? "" : x.DisplayName);
+
+        var rows = new List<StoppageActItemUsageResponse>(stoppages.Count + inspections.Count);
+        rows.AddRange(stoppages);
+        foreach (var r in inspections)
+        {
+            var name = nameById.TryGetValue(r.BrigadeUserId, out var display) ? display : "";
+            var number = r.BrigadeNumberSnapshot;
+            rows.Add(new StoppageActItemUsageResponse
+            {
+                Source = "inspection",
+                RecordId = r.InspectionId,
+                Kind = InspectionKindLabel(r.Kind),
+                ReportDate = r.ReportDate,
+                Brigade = string.IsNullOrWhiteSpace(number) ? name : $"{name} №{number}".Trim(),
+                SequenceNo = r.SequenceNo,
+                Comment = r.Comment,
+                IsResolved = null
+            });
+        }
+
+        return Ok(rows
+            .OrderByDescending(x => x.ReportDate)
+            .ThenBy(x => x.Kind)
+            .ThenBy(x => x.Brigade)
+            .ToList());
+    }
+
     [HttpPost("act-items")]
     public async Task<ActionResult<StoppageActItemResponse>> CreateActItem(
         [FromBody] SaveStoppageActItemRequest request,
@@ -238,6 +316,11 @@ public sealed class BrigadeRatingController(
         if (string.IsNullOrWhiteSpace(text))
         {
             return BadRequest(new { error = "act_item_text_required", message = "Укажите текст пункта." });
+        }
+
+        if (text.Length > 500)
+        {
+            return BadRequest(new { error = "field_too_long", message = "Поле «Текст» длиннее 500 символов." });
         }
 
         var maxOrder = await db.StoppageActItems.MaxAsync(x => (int?)x.SortOrder, cancellationToken) ?? 0;
@@ -275,6 +358,11 @@ public sealed class BrigadeRatingController(
         if (string.IsNullOrWhiteSpace(text))
         {
             return BadRequest(new { error = "act_item_text_required", message = "Укажите текст пункта." });
+        }
+
+        if (text.Length > 500)
+        {
+            return BadRequest(new { error = "field_too_long", message = "Поле «Текст» длиннее 500 символов." });
         }
 
         entity.Text = text;
@@ -339,6 +427,23 @@ public sealed class BrigadeRatingController(
         }
 
         return NoContent();
+    }
+
+    [HttpPost("act-items/import/analyze")]
+    [RequestSizeLimit(CatalogLinesImportHelper.MaxFileBytes + 1024 * 1024)]
+    public async Task<ActionResult<CatalogLinesImportAnalyzeResponse>> AnalyzeActItemsImport(
+        IFormFile? file,
+        CancellationToken cancellationToken)
+    {
+        if (!await CanOperateAsync(cancellationToken))
+        {
+            return Forbid();
+        }
+
+        return await AnalyzeCatalogLinesAsync(
+            file,
+            db.StoppageActItems.AsNoTracking().Select(x => x.Text),
+            cancellationToken);
     }
 
     [HttpPost("act-items/import")]
@@ -560,6 +665,11 @@ public sealed class BrigadeRatingController(
             return BadRequest(new { error = "work_item_text_required", message = "Укажите текст работы." });
         }
 
+        if (text.Length > 500)
+        {
+            return BadRequest(new { error = "field_too_long", message = "Поле «Текст» длиннее 500 символов." });
+        }
+
         var maxOrder = await db.StoppageWorkItems.MaxAsync(x => (int?)x.SortOrder, cancellationToken) ?? 0;
         var entity = new StoppageWorkItem
         {
@@ -595,6 +705,11 @@ public sealed class BrigadeRatingController(
         if (string.IsNullOrWhiteSpace(text))
         {
             return BadRequest(new { error = "work_item_text_required", message = "Укажите текст работы." });
+        }
+
+        if (text.Length > 500)
+        {
+            return BadRequest(new { error = "field_too_long", message = "Поле «Текст» длиннее 500 символов." });
         }
 
         entity.Text = text;
@@ -648,6 +763,23 @@ public sealed class BrigadeRatingController(
         }
 
         return NoContent();
+    }
+
+    [HttpPost("work-items/import/analyze")]
+    [RequestSizeLimit(CatalogLinesImportHelper.MaxFileBytes + 1024 * 1024)]
+    public async Task<ActionResult<CatalogLinesImportAnalyzeResponse>> AnalyzeWorkItemsImport(
+        IFormFile? file,
+        CancellationToken cancellationToken)
+    {
+        if (!await CanOperateAsync(cancellationToken))
+        {
+            return Forbid();
+        }
+
+        return await AnalyzeCatalogLinesAsync(
+            file,
+            db.StoppageWorkItems.AsNoTracking().Select(x => x.Text),
+            cancellationToken);
     }
 
     [HttpPost("work-items/import")]
@@ -873,6 +1005,27 @@ public sealed class BrigadeRatingController(
             using var buffer = new MemoryStream((int)file.Length);
             await stream.CopyToAsync(buffer, cancellationToken);
             return Ok(stoppageImport.Preview(buffer.ToArray(), file.FileName));
+        }
+        catch (SpreadsheetImportException ex)
+        {
+            return BadRequest(ApiErrors.FromCode(ex.Code));
+        }
+    }
+
+    [HttpPost("stoppages/import/analyze")]
+    [RequestSizeLimit(8 * 1024 * 1024)]
+    public async Task<ActionResult<SpreadsheetImportAnalyzeResponse>> AnalyzeStoppagesImport(
+        [FromBody] SpreadsheetImportCommitRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (!await CanOperateAsync(cancellationToken))
+        {
+            return Forbid();
+        }
+
+        try
+        {
+            return Ok(await stoppageImport.AnalyzeAsync(request, cancellationToken));
         }
         catch (SpreadsheetImportException ex)
         {
@@ -1233,6 +1386,10 @@ public sealed class BrigadeRatingController(
                 var resolvedClaim = claimTotal - openClaim;
                 var penaltyHours = svViolations.Sum(x => x.PenaltyHours);
                 var penaltyCount = svViolations.Count(x => x.PenaltyHours > 0);
+                var ppkCount = insps.Count(x => x.Kind == BrigadeInspectionKind.Ppk);
+                var uppCount = insps.Count(x => x.IsUpp);
+                // Проверки: виды кроме ППК, плюс записи сводки СВ.
+                var inspectionCount = insps.Count(x => x.Kind != BrigadeInspectionKind.Ppk) + svs.Count;
                 var master = stops.FirstOrDefault()?.MasterName
                     ?? insps.FirstOrDefault()?.MasterName
                     ?? string.Empty;
@@ -1252,7 +1409,9 @@ public sealed class BrigadeRatingController(
                     ClaimCount = claimTotal,
                     UnresolvedClaimCount = openClaim,
                     ResolvedClaimCount = resolvedClaim,
-                    InspectionCount = insps.Count,
+                    InspectionCount = inspectionCount,
+                    PpkCount = ppkCount,
+                    UppCount = uppCount,
                     PenaltyCount = penaltyCount,
                     PenaltyHours = penaltyHours,
                     TotalHours = stoppageHours,
@@ -1333,7 +1492,9 @@ public sealed class BrigadeRatingController(
             ResolvedClaimCount = resolvedClaims,
             UnresolvedClaimCount = unresolvedClaims,
             ClaimResolutionRatePercent = Percent(resolvedClaims, claimCount),
-            InspectionCount = inspections.Count,
+            InspectionCount = inspections.Count(x => x.Kind != BrigadeInspectionKind.Ppk) + svVisits.Count,
+            PpkCount = inspections.Count(x => x.Kind == BrigadeInspectionKind.Ppk),
+            UppCount = inspections.Count(x => x.IsUpp),
             PeriodComparison = new BrigadeRatingPeriodComparisonResponse
             {
                 PreviousPeriodStart = prevStart,
@@ -1545,6 +1706,7 @@ public sealed class BrigadeRatingController(
         BrigadeInspectionKind.Pdk => "ПДК",
         BrigadeInspectionKind.Pbiot => "ПБиОТ",
         BrigadeInspectionKind.Ppk => "ППК",
+        BrigadeInspectionKind.Okn => "ОКН",
         _ => kind.ToString()
     };
 
@@ -1703,6 +1865,12 @@ public sealed class BrigadeRatingController(
         else
         {
             workDescription = (request.WorkDescription ?? string.Empty).Trim();
+            // Не создаём работу в справочнике, если текст всё равно не влезет в остановку.
+            if (workDescription.Length > 500)
+            {
+                return (null, null, "Текст работы длиннее 500 символов.", "work_too_long");
+            }
+
             if (workDescription.Length > 0)
             {
                 var created = await CatalogLookup.FindOrCreateWorkAsync(db, workDescription, cancellationToken);
@@ -1856,6 +2024,11 @@ public sealed class BrigadeRatingController(
 
                 text = lite.Text.Trim();
                 comment = (r.Comment ?? string.Empty).Trim();
+                if (comment.Length > 1000)
+                {
+                    return (null, "Поле «Комментарий» длиннее 1000 символов.", "field_too_long");
+                }
+
                 actItemId = lite.Id;
             }
             else
@@ -1867,6 +2040,16 @@ public sealed class BrigadeRatingController(
                 }
 
                 comment = (r.Comment ?? string.Empty).Trim();
+                // До записи в справочник: иначе длинный пункт остаётся после ошибки.
+                if (text.Length > 500)
+                {
+                    return (null, "Поле «Текст» длиннее 500 символов.", "field_too_long");
+                }
+
+                if (comment.Length > 1000)
+                {
+                    return (null, "Поле «Комментарий» длиннее 1000 символов.", "field_too_long");
+                }
                 var key = CatalogLookup.NormKey(text);
                 if (!index.ByKey.TryGetValue(key, out var lite))
                 {
@@ -2357,6 +2540,60 @@ public sealed class BrigadeRatingController(
         await db.SaveChangesAsync(cancellationToken);
 
         return Ok(new ClearBrigadeCatalogResponse { Deleted = deleted });
+    }
+
+    /// <summary>Считает, сколько строк справочника добавится, без записи.</summary>
+    private async Task<ActionResult<CatalogLinesImportAnalyzeResponse>> AnalyzeCatalogLinesAsync(
+        IFormFile? file,
+        IQueryable<string> existingTexts,
+        CancellationToken cancellationToken)
+    {
+        if (file is null || file.Length == 0)
+        {
+            return BadRequest(new { error = "catalog_import_empty", message = "Выберите файл." });
+        }
+
+        List<string> lines;
+        try
+        {
+            await using var stream = file.OpenReadStream();
+            lines = CatalogLinesImportHelper.Parse(stream, file.FileName);
+        }
+        catch (SpreadsheetImportException ex)
+        {
+            return BadRequest(new { error = ex.Code, message = ex.Message });
+        }
+
+        if (lines.Count == 0)
+        {
+            return BadRequest(new { error = "catalog_import_no_data", message = "В файле нет строк для импорта." });
+        }
+
+        var existing = await existingTexts.ToListAsync(cancellationToken);
+        var known = existing
+            .Select(CatalogLinesImportHelper.NormKey)
+            .ToHashSet(StringComparer.Ordinal);
+
+        var skipped = 0;
+        var wouldImport = 0;
+        foreach (var text in lines)
+        {
+            var key = CatalogLinesImportHelper.NormKey(text);
+            if (!known.Add(key))
+            {
+                skipped++;
+                continue;
+            }
+
+            wouldImport++;
+        }
+
+        return Ok(new CatalogLinesImportAnalyzeResponse
+        {
+            Parsed = lines.Count,
+            WouldImport = wouldImport,
+            SkippedDuplicates = skipped
+        });
     }
 
     private async Task<bool> CanViewAsync(CancellationToken cancellationToken)

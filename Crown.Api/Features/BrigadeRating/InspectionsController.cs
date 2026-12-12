@@ -69,6 +69,27 @@ public sealed class InspectionsController(
         }
     }
 
+    [HttpPost("import/analyze")]
+    [RequestSizeLimit(8 * 1024 * 1024)]
+    public async Task<ActionResult<SpreadsheetImportAnalyzeResponse>> AnalyzeImport(
+        [FromBody] SpreadsheetImportCommitRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (!await CanOperateAsync())
+        {
+            return Forbid();
+        }
+
+        try
+        {
+            return Ok(await inspectionImport.AnalyzeAsync(request, cancellationToken));
+        }
+        catch (SpreadsheetImportException ex)
+        {
+            return BadRequest(ApiErrors.FromCode(ex.Code));
+        }
+    }
+
     [HttpPost("import/commit")]
     [RequestSizeLimit(8 * 1024 * 1024)]
     public async Task<ActionResult<SpreadsheetImportCommitResponse>> CommitImport(
@@ -102,6 +123,7 @@ public sealed class InspectionsController(
         [FromQuery] int? month = null,
         [FromQuery] int? skip = null,
         [FromQuery] int? take = null,
+        [FromQuery] Guid? brigadeUserId = null,
         CancellationToken cancellationToken = default)
     {
         if (!await CanViewAsync())
@@ -123,9 +145,15 @@ public sealed class InspectionsController(
         var earliest = await baseQuery.MinAsync(x => (DateOnly?)x.ReportDate, cancellationToken);
         var earliestYear = earliest?.Year ?? time.GetToday().Year;
 
-        var rows = await baseQuery
+        var listQuery = baseQuery
             .Include(x => x.Remarks)
-            .Where(x => x.ReportDate >= start && x.ReportDate <= end)
+            .Where(x => x.ReportDate >= start && x.ReportDate <= end);
+        if (brigadeUserId is Guid bid && bid != Guid.Empty)
+        {
+            listQuery = listQuery.Where(x => x.BrigadeUserId == bid);
+        }
+
+        var rows = await listQuery
             .OrderByDescending(x => x.SequenceNo)
             .ThenByDescending(x => x.Id)
             .Skip(normalizedSkip)
@@ -159,6 +187,7 @@ public sealed class InspectionsController(
         [FromQuery] DateOnly? from = null,
         [FromQuery] DateOnly? to = null,
         [FromQuery] BrigadeInspectionKind? kind = null,
+        [FromQuery] Guid? brigadeUserId = null,
         CancellationToken cancellationToken = default)
     {
         if (!await CanViewAsync())
@@ -180,6 +209,11 @@ public sealed class InspectionsController(
             query = query.Where(x => x.Kind == onlyKind);
         }
 
+        if (brigadeUserId is Guid bid && bid != Guid.Empty)
+        {
+            query = query.Where(x => x.BrigadeUserId == bid);
+        }
+
         var rows = await query
             .OrderBy(x => x.Kind)
             .ThenBy(x => x.ReportDate)
@@ -198,7 +232,8 @@ public sealed class InspectionsController(
             [
                 BrigadeInspectionKind.Supervising,
                 BrigadeInspectionKind.Pdk,
-                BrigadeInspectionKind.Pbiot
+                BrigadeInspectionKind.Pbiot,
+                BrigadeInspectionKind.Okn
             ];
 
         using var workbook = new XLWorkbook();
@@ -209,6 +244,7 @@ public sealed class InspectionsController(
                 BrigadeInspectionKind.Pdk => "ПДК",
                 BrigadeInspectionKind.Pbiot => "ПБиОТ",
                 BrigadeInspectionKind.Ppk => "ППК",
+                BrigadeInspectionKind.Okn => "ОКН",
                 _ => "Супервайзинг"
             };
             var ws = workbook.Worksheets.Add(sheetName);
@@ -612,6 +648,8 @@ public sealed class InspectionsController(
         Guid? fixResponsiblePersonId = null;
         string? fixResponsibleName = null;
         string? well = null;
+        string? prescriptionNumber = null;
+        DateOnly? reportSentDate = null;
 
         switch (kind)
         {
@@ -630,6 +668,12 @@ public sealed class InspectionsController(
 
             case BrigadeInspectionKind.Pdk:
                 fixResponsibleText = Clean(request.FixResponsibleText);
+                break;
+
+            case BrigadeInspectionKind.Okn:
+                // Поля как у ПДК, плюс № предписания и дата направления отчёта.
+                prescriptionNumber = Clean(request.PrescriptionNumber);
+                reportSentDate = request.ReportSentDate;
                 break;
 
             case BrigadeInspectionKind.Pbiot:
@@ -695,6 +739,8 @@ public sealed class InspectionsController(
         entity.StopPoint = stopPoint;
         entity.HasExplanation = hasExplanation;
         entity.FixResponsibleText = fixResponsibleText;
+        entity.PrescriptionNumber = prescriptionNumber;
+        entity.ReportSentDate = reportSentDate;
         entity.FixReportText = fixReportText;
         entity.FixResponsiblePersonId = fixResponsiblePersonId;
         entity.FixResponsibleName = fixResponsibleName;
@@ -811,6 +857,11 @@ public sealed class InspectionsController(
 
                 text = lite.Text.Trim();
                 comment = Clean(r.Comment);
+                if (text.Length > 4000 || (comment?.Length ?? 0) > 1000)
+                {
+                    return (null, "Текст нарушения (до 4000) или комментарий (до 1000) слишком длинный.", "remark_too_long");
+                }
+
                 actItemId = lite.Id;
             }
             else
@@ -822,6 +873,38 @@ public sealed class InspectionsController(
                 }
 
                 comment = Clean(r.Comment);
+                // Длину проверяем до добавления в справочник, иначе пункт успевает сохраниться отдельно.
+                if ((comment?.Length ?? 0) > 1000)
+                {
+                    return (null, "Текст нарушения (до 4000) или комментарий (до 1000) слишком длинный.", "remark_too_long");
+                }
+
+                // Пункт справочника — до 500 символов. Длиннее 2000 по-прежнему остаётся ручным текстом проверки.
+                if (text.Length > 500 && text.Length <= 2000)
+                {
+                    return (null, "Поле «Текст» длиннее 500 символов.", "field_too_long");
+                }
+
+                if (text.Length > 2000)
+                {
+                    if (text.Length > 4000 || (comment?.Length ?? 0) > 1000)
+                    {
+                        return (null, "Текст нарушения (до 4000) или комментарий (до 1000) слишком длинный.", "remark_too_long");
+                    }
+
+                    order++;
+                    result.Add(new BrigadeInspectionRemark
+                    {
+                        Id = Guid.NewGuid(),
+                        ActItemId = null,
+                        Text = text,
+                        Comment = comment,
+                        IsManual = true,
+                        SortOrder = order
+                    });
+                    continue;
+                }
+
                 var key = CatalogLookup.NormKey(text);
                 if (!index.ByKey.TryGetValue(key, out var lite))
                 {
@@ -857,9 +940,9 @@ public sealed class InspectionsController(
                 actItemId = lite.Id;
             }
 
-            if (text.Length > 2000 || (comment?.Length ?? 0) > 1000)
+            if (text.Length > 4000 || (comment?.Length ?? 0) > 1000)
             {
-                return (null, "Текст нарушения (до 2000) или комментарий (до 1000) слишком длинный.", "remark_too_long");
+                return (null, "Текст нарушения (до 4000) или комментарий (до 1000) слишком длинный.", "remark_too_long");
             }
 
             order++;
@@ -902,6 +985,7 @@ public sealed class InspectionsController(
             (r.NewCheckerPosition, 200, "Должность нового проверяющего"),
             (r.FixDateManualText, 200, "Дата устранения (текст)"),
             (r.FixResponsibleText, 500, "Ответственный за устранение"),
+            (r.PrescriptionNumber, 50, "№ предписания"),
             (r.FixReportText, 2000, "Отчёт об устранении"),
             (r.FixResponsibleName, 200, "Ответственный за устранение"),
             (r.Notes, 2000, "Заметка")
@@ -1067,6 +1151,8 @@ public sealed class InspectionsController(
         t.DepartmentUserId = x.DepartmentUserId;
         t.DepartmentName = x.DepartmentName;
         t.FixResponsibleText = x.FixResponsibleText;
+        t.PrescriptionNumber = x.PrescriptionNumber;
+        t.ReportSentDate = x.ReportSentDate;
         t.FixReportText = x.FixReportText;
         t.FixResponsiblePersonId = x.FixResponsiblePersonId;
         t.FixResponsibleName = ResolvePersonName(
@@ -1165,6 +1251,11 @@ public sealed class InspectionsController(
                 "№", "Дата", "Цех", "Бригада №", "ФИО Мастера", "Нарушения",
                 "Должность", "ФИО Проверяющего", "Дата устранения", "Ответственный за устранения"
             ],
+            BrigadeInspectionKind.Okn =>
+            [
+                "№", "Дата", "Цех", "Бригада №", "ФИО Мастера", "№ предписания", "Нарушения",
+                "Должность", "ФИО Проверяющего", "Дата устранения", "Отчет направлен"
+            ],
             BrigadeInspectionKind.Pbiot =>
             [
                 "№", "Дата", "Цех", "Бригада №", "ФИО Мастера", "Скважина", "Нарушения",
@@ -1213,6 +1304,23 @@ public sealed class InspectionsController(
             ws.Cell(excelRow, 8).Value = item.CheckerName;
             ws.Cell(excelRow, 9).Value = fixDate;
             ws.Cell(excelRow, 10).Value = item.FixResponsibleText ?? string.Empty;
+            return;
+        }
+
+        if (kind == BrigadeInspectionKind.Okn)
+        {
+            ws.Cell(excelRow, 6).Value = item.PrescriptionNumber ?? string.Empty;
+            ws.Cell(excelRow, 7).Value = remarks;
+            ws.Cell(excelRow, 7).Style.Alignment.WrapText = true;
+            ws.Cell(excelRow, 8).Value = item.CheckerPosition ?? string.Empty;
+            ws.Cell(excelRow, 9).Value = item.CheckerName;
+            ws.Cell(excelRow, 10).Value = fixDate;
+            if (item.ReportSentDate is DateOnly sent)
+            {
+                ws.Cell(excelRow, 11).Value = sent.ToDateTime(TimeOnly.MinValue);
+                ws.Cell(excelRow, 11).Style.DateFormat.Format = "dd.MM.yyyy";
+            }
+
             return;
         }
 

@@ -87,7 +87,7 @@
             {
                 <a class="btn btn-outline-secondary btn-sm" href="/brigade-rating/work-items" title="Справочник выполняемых работ">Выполняемые работы</a>
                 <a class="btn btn-outline-secondary btn-sm" href="/brigade-rating/act-items" title="Справочник пунктов по акту">Пункты акта</a>
-                <a class="btn btn-success btn-sm crown-head-icon-btn" href="/brigade-rating/stoppage" title="Добавить остановку" aria-label="Добавить остановку">+</a>
+                <a class="btn btn-success btn-sm crown-head-icon-btn" href="/brigade-rating/stoppage" title="Добавить остановку" aria-label="Добавить остановку"><partial name="_CrownPlusIcon" /></a>
             }
             <a class="btn btn-outline-secondary btn-sm crown-head-icon-btn"
                href="@exportHref"
@@ -193,7 +193,7 @@
                         </span>
                     </article>
                     <article class="summary-comparison-item">
-                        <span class="summary-comparison-label">Откр. нарушения</span>
+                        <span class="summary-comparison-label">Неустр. нарушения</span>
                         <span class="summary-comparison-value">@d.UnresolvedClaimCount</span>
                         <span class="@WorseClassInt(d.UnresolvedClaimCount, cmp.PreviousUnresolvedClaimCount)">
                             @FmtChangeInt(d.UnresolvedClaimCount, cmp.PreviousUnresolvedClaimCount)
@@ -207,7 +207,7 @@
                         </span>
                     </article>
                     <article class="summary-comparison-item">
-                        <span class="summary-comparison-label">Часы простоя</span>
+                        <span class="summary-comparison-label">Часы остановок</span>
                         <span class="summary-comparison-value">@d.TotalHours.ToString("0.##")</span>
                         <span class="@WorseClass(d.TotalHours, cmp.PreviousTotalHours)">
                             @FmtChange(d.TotalHours, cmp.PreviousTotalHours)
@@ -231,33 +231,24 @@
             </section>
         }
 
-        <section class="summary-cards summary-cards-grid mb-3">
+        <section class="summary-cards summary-cards-grid summary-cards-one-row mb-3">
             <article class="summary-card summary-card-compact">
-                <div class="summary-card-label">Проверки+ППК</div>
+                <div class="summary-card-label">Проверки</div>
                 <div class="summary-card-value">@d.InspectionCount</div>
+            </article>
+            <article class="summary-card summary-card-compact">
+                <div class="summary-card-label">ППК / УПП</div>
+                <div class="summary-card-value">@d.PpkCount / @d.UppCount</div>
             </article>
             <article class="summary-card summary-card-compact">
                 <div class="summary-card-label">Нарушения</div>
                 <div class="summary-card-value">@d.ClaimCount</div>
-                <div class="summary-card-meta">устр. @d.ResolvedClaimCount / откр. @d.UnresolvedClaimCount</div>
-            </article>
-            <article class="summary-card summary-card-compact">
-                <div class="summary-card-label">% устр. нарушений</div>
-                <div class="summary-card-value">@d.ClaimResolutionRatePercent.ToString("0.#")%</div>
-            </article>
-            <article class="summary-card summary-card-compact">
-                <div class="summary-card-label">Остановки</div>
-                <div class="summary-card-value">@d.StoppageCount</div>
-            </article>
-            <article class="summary-card summary-card-compact">
-                <div class="summary-card-label">Часы простоя</div>
-                <div class="summary-card-value">@d.TotalHours.ToString("0.##")</div>
+                <div class="summary-card-meta">устр. @d.ResolvedClaimCount / неустр. @d.UnresolvedClaimCount</div>
             </article>
         </section>
 
         <section class="entity-panel mb-3">
             <h2 class="section-title">Рейтинг бригад</h2>
-            <p class="text-muted small mb-2">Скор: часы остановок + часы штрафов сводки СВ (больше — хуже). Остальные цифры справа — только информация.</p>
             @if (d.BrigadeRanking.Count == 0)
             {
                 <p class="text-muted mb-0">Нет данных за период.</p>
@@ -280,7 +271,7 @@
                                     @row.BrigadeName
                                 </a>
                                 <span class="text-muted">@row.MasterName</span>
-                                <span class="brigade-rank-meta" title="Скор = ост.ч + штраф.ч">скор @row.Score.ToString("0.##") · @row.UnresolvedClaimCount откр. · @row.ResolvedClaimCount устр. · @row.StoppageCount ост. · @row.InspectionCount пр. · @row.TotalHours.ToString("0.##") ост.ч · @row.PenaltyCount штраф. (@row.PenaltyHours.ToString("0.##") ч)</span>
+                                <span class="brigade-rank-meta" title="Проверки · нарушения устранено/всего · ППК/УПП · остановки (часы) · штрафы (часы)">@row.InspectionCount пр. · @row.ResolvedClaimCount/@row.ClaimCount устр. · @row.PpkCount/@row.UppCount ппк/упп · @row.StoppageCount ост. (@row.TotalHours.ToString("0.##") ч) · @row.PenaltyCount штраф. (@row.PenaltyHours.ToString("0.##") ч)</span>
                             </div>
                             <div class="brigade-rank-bar-track" aria-hidden="true">
                                 <div class="brigade-rank-bar" style="width:@BarWidth(row.Score)"></div>
@@ -317,11 +308,11 @@
 
             <section class="entity-panel">
                 <h2 class="section-title">% устранения нарушений</h2>
-                <p class="text-muted small mb-2">Остановки — галочка на пункте; проверки/ППК — дата устранения; сводка СВ — пока всегда «открыто».</p>
+                <p class="text-muted small mb-2">Остановки — галочка на пункте; проверки/ППК — дата устранения; сводка СВ — пока всегда «неустранено».</p>
                 <div class="brigade-resolution-pie" style="@($"background: conic-gradient(#2f8f5b 0% {CssPct(claimResolvedPct)}, #c45c26 {CssPct(claimResolvedPct)} 100%);")" role="img" aria-label="Устранение нарушений"></div>
                 <div class="summary-trend-legend mt-2">
                     <span>устр. @d.ResolvedClaimCount (@claimResolvedPct.ToString("0.#")%)</span>
-                    <span>откр. @d.UnresolvedClaimCount</span>
+                    <span>неустр. @d.UnresolvedClaimCount</span>
                 </div>
             </section>
         </div>
@@ -329,19 +320,11 @@
         <h2 class="section-title mb-2">Остановки</h2>
         <p class="text-muted small mb-3">Только данные остановок — без смешивания с проверками/ППК.</p>
 
-        <section class="summary-cards summary-cards-grid mb-3">
-            <article class="summary-card summary-card-compact">
-                <div class="summary-card-label">Остановки</div>
-                <div class="summary-card-value">@d.StoppageCount</div>
-            </article>
+        <section class="summary-cards summary-cards-grid summary-cards-one-row mb-3">
             <article class="summary-card summary-card-compact">
                 <div class="summary-card-label">Пункты (в нарушениях)</div>
                 <div class="summary-card-value">@d.RemarkCount</div>
-                <div class="summary-card-meta">устр. @d.ResolvedRemarkCount / откр. @d.UnresolvedRemarkCount</div>
-            </article>
-            <article class="summary-card summary-card-compact">
-                <div class="summary-card-label">Часы простоя</div>
-                <div class="summary-card-value">@d.TotalHours.ToString("0.##")</div>
+                <div class="summary-card-meta">устр. @d.ResolvedRemarkCount / неустр. @d.UnresolvedRemarkCount</div>
             </article>
             <article class="summary-card summary-card-compact">
                 <div class="summary-card-label">% устранения</div>
@@ -378,7 +361,7 @@
             </section>
 
             <section class="entity-panel">
-                <h2 class="section-title">Топ-10 работ по часам простоя</h2>
+                <h2 class="section-title">Топ-10 работ по часам остановок</h2>
                 <p class="text-muted small mb-2">Сумма часов остановок с этой работой.</p>
                 @if (d.TopWorksByHours.Count == 0)
                 {
@@ -403,7 +386,7 @@
 
         <div class="brigade-rating-split mb-3">
             <section class="entity-panel">
-                <h2 class="section-title">Часы простоя по бригадам</h2>
+                <h2 class="section-title">Часы остановок по бригадам</h2>
                 @if (hoursByBrigade.Count == 0)
                 {
                     <p class="text-muted mb-0">Нет данных.</p>
@@ -428,7 +411,7 @@
             </section>
 
             <section class="entity-panel">
-                <h2 class="section-title">Остановки / открытые пункты</h2>
+                <h2 class="section-title">Остановки / неустранённые пункты</h2>
                 @if (loadByBrigade.Count == 0)
                 {
                     <p class="text-muted mb-0">Нет данных.</p>
@@ -441,7 +424,7 @@
                             <li>
                                 <div class="brigade-metric-head">
                                     <span>@row.BrigadeName</span>
-                                    <strong>@row.StoppageCount ост. · @row.UnresolvedRemarkCount откр.</strong>
+                                    <strong>@row.StoppageCount ост. · @row.UnresolvedRemarkCount неустр.</strong>
                                 </div>
                                 <div class="brigade-dual-bars" aria-hidden="true">
                                     <div class="brigade-rank-bar-track">
@@ -456,7 +439,7 @@
                     </ul>
                     <div class="summary-trend-legend mt-2">
                         <span><i class="summary-trend-swatch brigade-swatch-stops"></i>Остановки</span>
-                        <span><i class="summary-trend-swatch brigade-swatch-open"></i>Открытые пункты</span>
+                        <span><i class="summary-trend-swatch brigade-swatch-open"></i>Неустранённые пункты</span>
                     </div>
                 }
             </section>
@@ -464,7 +447,7 @@
 
         <div class="brigade-rating-split mb-3">
             <section class="entity-panel">
-                <h2 class="section-title">Устранено vs открыто</h2>
+                <h2 class="section-title">Устранено vs неустранено</h2>
                 @if (d.RemarkCount == 0)
                 {
                     <p class="text-muted mb-0">Пунктов за период нет.</p>
@@ -472,7 +455,7 @@
                 else
                 {
                     <div class="brigade-resolution-layout">
-                        <div class="brigade-resolution-pie" style="@pieStyle" title="Устранено @resolvedPct% · открыто @unresolvedPct%" aria-hidden="true"></div>
+                        <div class="brigade-resolution-pie" style="@pieStyle" title="Устранено @resolvedPct% · неустранено @unresolvedPct%" aria-hidden="true"></div>
                         <div class="brigade-resolution-stats">
                             <div class="summary-revenue-mix-bar" aria-hidden="true">
                                 <span class="brigade-mix-resolved" style="width: @CssPct(resolvedPct)"></span>
@@ -480,7 +463,7 @@
                             </div>
                             <div class="summary-revenue-mix-legend">
                                 <span>Устранено: @d.ResolvedRemarkCount (@resolvedPct.ToString("0.#")%)</span>
-                                <span>Открыто: @d.UnresolvedRemarkCount (@unresolvedPct.ToString("0.#")%)</span>
+                                <span>Не устранено: @d.UnresolvedRemarkCount (@unresolvedPct.ToString("0.#")%)</span>
                             </div>
                         </div>
                     </div>
@@ -522,7 +505,7 @@
                 <div class="summary-trend-chart @trendClass">
                     @foreach (var point in d.DailyTrend)
                     {
-                        <div class="summary-trend-column" title="@point.Label: ост. @point.StoppageCount, @point.Hours.ToString("0.##") ч, пунктов @point.RemarkCount (откр. @point.UnresolvedRemarkCount)">
+                        <div class="summary-trend-column" title="@point.Label: ост. @point.StoppageCount, @point.Hours.ToString("0.##") ч, пунктов @point.RemarkCount (неустр. @point.UnresolvedRemarkCount)">
                             <div class="summary-trend-bars">
                                 <span class="summary-trend-bar brigade-trend-stops" style="height: @TrendH(point.StoppageCount, maxTrendStops)"></span>
                                 <span class="summary-trend-bar brigade-trend-hours" style="height: @TrendH(point.Hours, maxTrendHours)"></span>

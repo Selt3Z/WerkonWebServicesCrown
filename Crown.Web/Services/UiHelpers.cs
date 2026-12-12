@@ -96,6 +96,7 @@ public static class UiHelpers
     {
         "Created" => "Создано",
         "Updated" => "Изменено",
+        "Login" => "Логин",
         "Deleted" => "Удалено",
         "Archived" => "В архив",
         "Restored" => "Восстановлено",

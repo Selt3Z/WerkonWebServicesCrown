@@ -38,13 +38,32 @@ public sealed class UsersController : ControllerBase
     public async Task<ActionResult<PagedResponse<UserListItemResponse>>> GetAll(
         [FromQuery] int? skip,
         [FromQuery] int? take,
+        [FromQuery] string? role,
+        [FromQuery] string? sort,
+        [FromQuery] string? dir,
         CancellationToken cancellationToken)
     {
         var (normalizedSkip, normalizedTake) = QueryPagingExtensions.NormalizePaging(skip, take);
 
-        var users = await _userManager.Users
-            .OrderBy(x => x.UserName)
-            .ThenBy(x => x.Id)
+        var query = _userManager.Users.AsQueryable();
+        var roleName = (role ?? string.Empty).Trim();
+        if (roleName.Length > 0 && AppRoles.All.Contains(roleName))
+        {
+            // Роль лежит в AspNetUserRoles, на самой учётке её нет.
+            query = query.Where(u => _db.UserRoles.Any(ur =>
+                ur.UserId == u.Id
+                && _db.Roles.Any(r => r.Id == ur.RoleId && r.Name == roleName)));
+        }
+
+        var byActivity = string.Equals(sort, "activity", StringComparison.OrdinalIgnoreCase);
+        var activityAsc = string.Equals(dir, "asc", StringComparison.OrdinalIgnoreCase);
+        var ordered = byActivity
+            ? (activityAsc
+                ? query.OrderBy(x => x.LastActivityAtUtc == null).ThenBy(x => x.LastActivityAtUtc).ThenBy(x => x.UserName)
+                : query.OrderBy(x => x.LastActivityAtUtc == null).ThenByDescending(x => x.LastActivityAtUtc).ThenBy(x => x.UserName))
+            : query.OrderBy(x => x.UserName).ThenBy(x => x.Id);
+
+        var users = await ordered
             .Skip(normalizedSkip)
             .Take(normalizedTake + 1)
             .ToListAsync(cancellationToken);
@@ -126,15 +145,16 @@ public sealed class UsersController : ControllerBase
         }
 
         var role = request.Role.Trim();
+        var userName = LoginNormalizer.Normalize(request.UserName);
         var user = new ApplicationUser
         {
             Id = Guid.NewGuid(),
-            UserName = request.UserName.Trim(),
+            UserName = userName,
             DisplayName = request.DisplayName.Trim(),
             // Номер/цех — только у роли Brigade.
             BrigadeNumber = IsBrigadeRole(role) ? NormalizeBrigadeField(request.BrigadeNumber) : null,
             BrigadeWorkshop = IsBrigadeRole(role) ? NormalizeBrigadeField(request.BrigadeWorkshop) : null,
-            Email = $"{request.UserName.Trim()}@local",
+            Email = $"{userName}@local",
             EmailConfirmed = true,
             IsActive = request.IsActive
         };
@@ -194,7 +214,7 @@ public sealed class UsersController : ControllerBase
 
         if (isProtectedAdmin)
         {
-            if (!string.Equals(user.UserName, request.UserName.Trim(), StringComparison.OrdinalIgnoreCase))
+            if (!string.Equals(user.UserName, LoginNormalizer.Normalize(request.UserName), StringComparison.OrdinalIgnoreCase))
             {
                 return BadRequest(ApiErrors.FromCode(ApiErrorCodes.ProtectedAdminLoginImmutable));
             }
@@ -230,17 +250,18 @@ public sealed class UsersController : ControllerBase
         // Seed admin нельзя деактивировать из UI/API — иначе потеряем вход в систему.
         user.IsActive = isProtectedAdmin || request.IsActive;
 
+        var newUserName = LoginNormalizer.Normalize(request.UserName);
         if (!isProtectedAdmin
-            && !string.Equals(user.UserName, request.UserName.Trim(), StringComparison.Ordinal))
+            && !string.Equals(user.UserName, newUserName, StringComparison.Ordinal))
         {
-            var setUserNameResult = await _userManager.SetUserNameAsync(user, request.UserName.Trim());
+            var setUserNameResult = await _userManager.SetUserNameAsync(user, newUserName);
 
             if (!setUserNameResult.Succeeded)
             {
                 return BadRequest(ApiErrors.FromIdentityErrors(setUserNameResult.Errors));
             }
 
-            await _userManager.SetEmailAsync(user, $"{request.UserName.Trim()}@local");
+            await _userManager.SetEmailAsync(user, $"{newUserName}@local");
         }
 
         if (!string.IsNullOrWhiteSpace(request.Password))

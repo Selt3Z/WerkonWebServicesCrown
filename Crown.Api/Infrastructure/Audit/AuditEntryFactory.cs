@@ -8,8 +8,11 @@ using Crown.Infrastructure.Persistence;
 
 namespace Crown.Infrastructure.Audit;
 
-public sealed class AuditEntryFactory
+public sealed class AuditEntryFactory(IHttpContextAccessor httpContextAccessor)
 {
+    /// <summary>Метка успешного входа: см. AuthController.Login.</summary>
+    public const string LoginAuditMarker = "Crown.AuditLogin";
+
     /// <summary>Шум Identity/сессии — не пишем в журнал.</summary>
     private static readonly HashSet<string> UserNoiseProperties = new(StringComparer.Ordinal)
     {
@@ -105,6 +108,14 @@ public sealed class AuditEntryFactory
                 _ => null
             };
 
+            // Успешный вход пишет пользователя целиком, журнал должен показать «Логин», а не правку.
+            if (action == AuditActions.Updated
+                && entry.Entity is ApplicationUser
+                && httpContextAccessor.HttpContext?.Items.ContainsKey(LoginAuditMarker) == true)
+            {
+                action = AuditActions.Login;
+            }
+
             if (action is null)
             {
                 continue;
@@ -113,6 +124,12 @@ public sealed class AuditEntryFactory
             if (!TryMapEntry(entry, action, out var entityType, out var entityId, out var summary, out var entityUrl))
             {
                 continue;
+            }
+
+            // Summary в журнале — varchar(500). Длинный текст пункта акта иначе роняет сохранение в 500.
+            if (summary.Length > 500)
+            {
+                summary = summary[..500];
             }
 
             auditEntries.Add(new AuditLogEntry
@@ -431,6 +448,24 @@ public sealed class AuditEntryFactory
         entry.State == EntityState.Deleted
             ? entry.OriginalValues.GetValue<long>("Id")
             : currentId;
+
+    /// <summary>После INSERT у заявки уже есть номер. До SaveChanges identity ещё 0.</summary>
+    public static void RefreshCreatedRequestAudit(
+        IReadOnlyList<Domain.Entities.AuditLogEntry> entries,
+        IReadOnlyList<ServiceRequest> created)
+    {
+        var pending = entries
+            .Where(x => x.Summary.StartsWith("Заявка №0", StringComparison.Ordinal))
+            .ToList();
+        var count = Math.Min(pending.Count, created.Count);
+        for (var i = 0; i < count; i++)
+        {
+            var id = created[i].Id;
+            pending[i].EntityId = ToAuditEntityId(id);
+            pending[i].EntityUrl = $"/requests/{id}";
+            pending[i].Summary = "Заявка №" + id + pending[i].Summary["Заявка №0".Length..];
+        }
+    }
 
     /// <summary>В AuditLog EntityId — Guid; для long-ключей кладём стабильный Guid из числа.</summary>
     private static Guid ToAuditEntityId(long id)

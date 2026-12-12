@@ -11,6 +11,7 @@ public sealed class AuditSaveChangesInterceptor : SaveChangesInterceptor
     private readonly IHttpContextAccessor _httpContextAccessor;
     private readonly AuditEntryFactory _auditEntryFactory;
     private List<Domain.Entities.AuditLogEntry>? _pendingEntries;
+    private List<Crown.Domain.Entities.ServiceRequest>? _createdRequests;
     private Guid? _actorUserId;
     private bool _hadTrackedChanges;
     private bool _suppressAudit;
@@ -29,6 +30,7 @@ public sealed class AuditSaveChangesInterceptor : SaveChangesInterceptor
         CancellationToken cancellationToken = default)
     {
         _pendingEntries = null;
+        _createdRequests = null;
         _actorUserId = null;
         _hadTrackedChanges = false;
 
@@ -40,6 +42,11 @@ public sealed class AuditSaveChangesInterceptor : SaveChangesInterceptor
 
             if (trackedEntries.Count > 0)
             {
+                // Номер identity появляется только после INSERT, журнал пишется уже с ним.
+                _createdRequests = trackedEntries
+                    .Where(x => x.State == EntityState.Added && x.Entity is Crown.Domain.Entities.ServiceRequest)
+                    .Select(x => (Crown.Domain.Entities.ServiceRequest)x.Entity)
+                    .ToList();
                 _hadTrackedChanges = true;
                 var (userId, userDisplayName) = await ResolveCurrentUserAsync(dbContext, cancellationToken);
                 _actorUserId = userId;
@@ -100,6 +107,11 @@ public sealed class AuditSaveChangesInterceptor : SaveChangesInterceptor
 
             if (hasAudit)
             {
+                if (_createdRequests is { Count: > 0 })
+                {
+                    AuditEntryFactory.RefreshCreatedRequestAudit(_pendingEntries!, _createdRequests);
+                }
+
                 dbContext.AuditLogEntries.AddRange(_pendingEntries!);
             }
 
@@ -117,6 +129,7 @@ public sealed class AuditSaveChangesInterceptor : SaveChangesInterceptor
     private void ClearPending()
     {
         _pendingEntries = null;
+        _createdRequests = null;
         _actorUserId = null;
         _hadTrackedChanges = false;
     }

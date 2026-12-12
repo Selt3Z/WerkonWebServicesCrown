@@ -16,7 +16,16 @@
     @Html.AntiForgeryToken()
     <div class="form-panel mb-3" id="equipment-import-panel">
         <h2 class="h6 text-uppercase text-muted mb-2">Импорт из Excel</h2>
-        <p class="form-text mb-2">Первая строка — заголовки. Нужны «Название», «Инв. №» и «Текущее местоположение» (имя подразделения); остальное опционально.</p>
+        <div class="mb-2" style="font-size: 0.875rem; line-height: 1.45;">
+            <p class="mb-2">Первая строка — заголовки. Нужны «Название», «Инв. №» и «Текущее местоположение» (имя подразделения); остальное опционально.</p>
+            <p class="mb-1"><strong>Как считается результат импорта</strong></p>
+            <ul class="mb-2 ps-3">
+                <li><strong>Создано</strong> — новые единицы оборудования.</li>
+                <li><strong>Пропущено</strong> — строки с ошибкой: при импорте они тоже считаются пропущенными.</li>
+                <li><strong>Ошибки</strong> — нет названия, инв. № или места; инв. № уже есть; местоположение не совпало с активным подразделением.</li>
+            </ul>
+            <p class="mb-0 text-muted">Перед импортом нажмите «Проверить» — увидите счётчики и каких подразделений нет в системе.</p>
+        </div>
         <div class="mb-2">
             <input class="form-control" type="file" id="eq-import-file" accept=".xlsx,.xls,.csv" />
         </div>
@@ -43,9 +52,11 @@
             </div>
         </div>
         <div id="eq-import-sample" class="table-responsive mb-2" hidden></div>
+        <div id="eq-import-analyze" class="entity-panel mb-2" hidden style="background: var(--bs-tertiary-bg, #f8f9fa);"></div>
         <div class="d-flex gap-2 flex-wrap">
             <button type="button" class="btn btn-outline-primary" id="eq-import-preview">Прочитать файл</button>
-            <button type="button" class="btn btn-save" id="eq-import-commit" hidden>Импортировать</button>
+            <button type="button" class="btn btn-outline-secondary" id="eq-import-check" hidden>Проверить</button>
+            <button type="button" class="btn btn-save" id="eq-import-commit" hidden disabled>Импортировать</button>
         </div>
         <div id="eq-import-status" class="form-text mt-2"></div>
     </div>
@@ -123,10 +134,20 @@
   var mapWrap = document.getElementById('eq-import-map');
   var sample = document.getElementById('eq-import-sample');
   var previewBtn = document.getElementById('eq-import-preview');
+  var checkBtn = document.getElementById('eq-import-check');
   var commitBtn = document.getElementById('eq-import-commit');
+  var analyzeBox = document.getElementById('eq-import-analyze');
   var status = document.getElementById('eq-import-status');
   var fileB64 = null;
   var headers = [];
+  var analyzedOk = false;
+  var errLabel = {
+    name_required: 'нет названия',
+    inventory_required: 'нет инв. №',
+    inventory_duplicate: 'инв. № уже есть',
+    location_required: 'нет местоположения',
+    location_unknown: 'местоположение не найдено'
+  };
 
   function fillSelect(sel, withEmpty) {
     sel.innerHTML = withEmpty ? '<option value="">—</option>' : '';
@@ -152,10 +173,77 @@
     return t ? t.value : '';
   }
 
+  function esc(s) {
+    return String(s || '').replace(/[&<>"']/g, function (c) {
+      return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c];
+    });
+  }
+
+  function invalidateAnalyze() {
+    analyzedOk = false;
+    commitBtn.disabled = true;
+    analyzeBox.hidden = true;
+    analyzeBox.innerHTML = '';
+  }
+
+  function opt(id) {
+    var v = document.getElementById(id).value;
+    return v === '' ? null : parseInt(v, 10);
+  }
+
+  function buildBody() {
+    return {
+      fileBase64: fileB64,
+      nameColumn: opt('eq-map-name'),
+      inventoryNumberColumn: opt('eq-map-inv'),
+      categoryColumn: opt('eq-map-cat'),
+      locationColumn: opt('eq-map-loc'),
+      descriptionColumn: opt('eq-map-desc')
+    };
+  }
+
+  function mappingError(body) {
+    if (body.nameColumn === null || body.inventoryNumberColumn === null || body.locationColumn === null
+        || body.nameColumn === body.inventoryNumberColumn) {
+      return 'Укажите название, инв. № и текущее местоположение (разные столбцы).';
+    }
+    return null;
+  }
+
+  function renderAnalyze(j) {
+    var missing = j.missingLocations || [];
+    var samples = j.sampleErrors || [];
+    var html = '<p class="mb-2"><strong>Проверка (без записи в базу)</strong></p><ul class="mb-2 ps-3">';
+    html += '<li>Строк в файле: <strong>' + (j.totalRows || 0) + '</strong></li>';
+    html += '<li>К созданию: <strong>' + (j.okRows || 0) + '</strong></li>';
+    html += '<li>Пропущено: <strong>' + (j.skipped || 0) + '</strong></li>';
+    html += '<li>Ошибки: <strong>' + (j.errors || 0) + '</strong></li></ul>';
+    if (missing.length) {
+      html += '<p class="mb-1"><strong>Нет среди подразделений:</strong></p>';
+      html += '<p class="mb-2" style="white-space:pre-wrap;">' + missing.slice(0, 40).map(esc).join('; ')
+        + (missing.length > 40 ? '…' : '') + '</p>';
+    }
+    if (samples.length) {
+      html += '<p class="mb-1 text-muted">Примеры ошибок: ' + samples.slice(0, 8).map(function (e) {
+        return 'стр.' + e.rowNumber + ' (' + esc(errLabel[e.code] || e.code) + (e.detail ? ': ' + esc(e.detail) : '') + ')';
+      }).join(', ') + '</p>';
+    }
+    html += (j.okRows || 0) === 0
+      ? '<p class="mb-0 text-danger">Нечего импортировать — поправьте файл или маппинг.</p>'
+      : '<p class="mb-0 text-muted">Можно жать «Импортировать». Ошибочные строки записи не создадут.</p>';
+    analyzeBox.innerHTML = html;
+    analyzeBox.hidden = false;
+    analyzedOk = (j.okRows || 0) > 0;
+    commitBtn.disabled = !analyzedOk;
+  }
+
+  mapWrap.addEventListener('change', invalidateAnalyze);
+
   previewBtn.addEventListener('click', function () {
     var f = fileInput.files && fileInput.files[0];
     if (!f) { status.textContent = 'Выберите файл.'; return; }
     status.textContent = 'Читаю…';
+    invalidateAnalyze();
     var fd = new FormData();
     fd.append('file', f);
     fd.append('__RequestVerificationToken', antiforgery());
@@ -182,7 +270,9 @@
         var li = guess('местополож'); if (li < 0) li = guess('где'); if (li < 0) li = guess('место'); if (li >= 0) document.getElementById('eq-map-loc').value = String(li);
         var di = guess('опис'); if (di >= 0) document.getElementById('eq-map-desc').value = String(di);
         mapWrap.hidden = false;
+        checkBtn.hidden = false;
         commitBtn.hidden = false;
+        commitBtn.disabled = true;
         var rows = res.j.sampleRows || [];
         var html = '<table class="table crown-table"><thead><tr>';
         headers.forEach(function (h) { html += '<th>' + (h || '') + '</th>'; });
@@ -195,7 +285,7 @@
         html += '</tbody></table>';
         sample.innerHTML = html;
         sample.hidden = false;
-        status.textContent = 'Строк данных: ' + (res.j.totalRows || 0) + '. Сопоставьте столбцы и нажмите «Импортировать».';
+        status.textContent = 'Строк данных: ' + (res.j.totalRows || 0) + '. Сопоставьте столбцы и нажмите «Проверить».';
         var reader = new FileReader();
         reader.onload = function () {
           var s = String(reader.result || '');
@@ -207,20 +297,43 @@
       .catch(function () { status.textContent = 'Сеть/сервер недоступны.'; });
   });
 
+  checkBtn.addEventListener('click', function () {
+    if (!fileB64) { status.textContent = 'Дождитесь чтения файла.'; return; }
+    var body = buildBody();
+    var mapError = mappingError(body);
+    if (mapError) { status.textContent = mapError; return; }
+    status.textContent = 'Проверяю…';
+    fetch('/equipment/edit?handler=ImportAnalyze', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: {
+        'Content-Type': 'application/json',
+        'RequestVerificationToken': antiforgery()
+      },
+      body: JSON.stringify(body)
+    })
+      .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+      .then(function (res) {
+        if (!res.ok) {
+          status.textContent = (res.j && (res.j.message || res.j.error)) || 'Ошибка проверки.';
+          return;
+        }
+        renderAnalyze(res.j);
+        status.textContent = analyzedOk
+          ? 'Проверка готова. Можно импортировать.'
+          : 'Проверка готова: нечего загружать (см. блок выше).';
+      })
+      .catch(function () { status.textContent = 'Сеть/сервер недоступны.'; });
+  });
+
   commitBtn.addEventListener('click', function () {
     if (!fileB64) { status.textContent = 'Сначала прочитайте файл.'; return; }
-    var nameCol = document.getElementById('eq-map-name').value;
-    var invCol = document.getElementById('eq-map-inv').value;
-    var locCol = document.getElementById('eq-map-loc').value;
-    if (nameCol === '' || invCol === '' || locCol === '' || nameCol === invCol) {
-      status.textContent = 'Укажите название, инв. № и текущее местоположение (разные столбцы).';
-      return;
-    }
-    function opt(id) {
-      var v = document.getElementById(id).value;
-      return v === '' ? null : parseInt(v, 10);
-    }
+    if (!analyzedOk) { status.textContent = 'Сначала нажмите «Проверить».'; return; }
+    var body = buildBody();
+    var mapError = mappingError(body);
+    if (mapError) { status.textContent = mapError; return; }
     status.textContent = 'Импорт…';
+    commitBtn.disabled = true;
     fetch('/equipment/edit?handler=ImportCommit', {
       method: 'POST',
       credentials: 'same-origin',
@@ -228,19 +341,13 @@
         'Content-Type': 'application/json',
         'RequestVerificationToken': antiforgery()
       },
-      body: JSON.stringify({
-        fileBase64: fileB64,
-        nameColumn: parseInt(nameCol, 10),
-        inventoryNumberColumn: parseInt(invCol, 10),
-        categoryColumn: opt('eq-map-cat'),
-        locationColumn: parseInt(locCol, 10),
-        descriptionColumn: opt('eq-map-desc')
-      })
+      body: JSON.stringify(body)
     })
       .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
       .then(function (res) {
         if (!res.ok) {
           status.textContent = (res.j && (res.j.message || res.j.error)) || 'Ошибка импорта.';
+          commitBtn.disabled = !analyzedOk;
           return;
         }
         var created = res.j.created || 0;
@@ -250,7 +357,10 @@
           setTimeout(function () { location.href = '/equipment'; }, 800);
         }
       })
-      .catch(function () { status.textContent = 'Сеть/сервер недоступны.'; });
+      .catch(function () {
+        status.textContent = 'Сеть/сервер недоступны.';
+        commitBtn.disabled = !analyzedOk;
+      });
   });
 })();
 </script>

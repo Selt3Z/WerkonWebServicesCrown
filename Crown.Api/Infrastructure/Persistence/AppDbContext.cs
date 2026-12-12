@@ -530,6 +530,7 @@ public sealed class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRo
             entity.Property(x => x.FixDateManualText).HasMaxLength(200);
             entity.Property(x => x.DepartmentName).HasMaxLength(200);
             entity.Property(x => x.FixResponsibleText).HasMaxLength(500);
+            entity.Property(x => x.PrescriptionNumber).HasMaxLength(50);
             entity.Property(x => x.FixReportText).HasMaxLength(2000);
             entity.Property(x => x.FixResponsibleName).HasMaxLength(200);
             entity.Property(x => x.Notes).HasMaxLength(2000);
@@ -565,7 +566,8 @@ public sealed class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRo
 
         modelBuilder.Entity<BrigadeInspectionRemark>(entity =>
         {
-            entity.Property(x => x.Text).HasMaxLength(2000).IsRequired();
+            // Формулировки ОКН из журнала бывают длиннее обычных пунктов акта.
+            entity.Property(x => x.Text).HasMaxLength(4000).IsRequired();
             entity.Property(x => x.Comment).HasMaxLength(1000);
             entity.HasIndex(x => x.InspectionId);
             entity.HasIndex(x => x.ActItemId);

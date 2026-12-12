@@ -31,7 +31,8 @@
         }
         else
         {
-            <input class="form-control" asp-for="Input.UserName" required autocomplete="off" />
+            <input class="form-control" asp-for="Input.UserName" required autocomplete="off" autocapitalize="off" spellcheck="false" />
+            <div class="form-text">Логин сохраняется в нижнем регистре.</div>
         }
     </div>
 
@@ -140,9 +141,9 @@
     </div>
 </form>
 
-@if (Model.IsNew || Model.CanSwitchRole)
-{
-    @section Scripts {
+@section Scripts {
+    @if (Model.IsNew || Model.CanSwitchRole)
+    {
     <script>
     (() => {
         const role = document.getElementById('user-role');
@@ -160,6 +161,18 @@
         };
         role.addEventListener('change', sync);
         sync();
+    })();
+    </script>
+    }
+    @if (!Model.IsProtectedAdmin)
+    {
+    <script>
+    (() => {
+        const login = document.getElementById('Input_UserName');
+        if (!login) return;
+        const lower = () => { login.value = login.value.toLocaleLowerCase('ru-RU'); };
+        login.addEventListener('input', lower);
+        login.addEventListener('blur', lower);
     })();
     </script>
     }

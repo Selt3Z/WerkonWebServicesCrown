@@ -268,6 +268,166 @@ public sealed class BrigadeStoppageImportService
         return response;
     }
 
+    /// <summary>Сухой прогон импорта остановок без записи и без создания работ в справочнике.</summary>
+    public async Task<SpreadsheetImportAnalyzeResponse> AnalyzeAsync(
+        SpreadsheetImportCommitRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var data = SpreadsheetImportFileHelper.DecodeBase64(request.FileBase64);
+        SpreadsheetImportFileHelper.ValidateFile(data, fileName: null);
+
+        var response = new SpreadsheetImportAnalyzeResponse();
+        using var workbook = SpreadsheetImportFileHelper.OpenWorkbook(data);
+        var sheet = workbook.Worksheets.First();
+        var (lastRow, lastColumn) = SpreadsheetImportFileHelper.GetUsedBounds(sheet);
+
+        var dateCol = SpreadsheetImportFileHelper.RequireExcelColumn(request.ReportDateColumn, lastColumn);
+        var brigadeCol = SpreadsheetImportFileHelper.RequireExcelColumn(request.BrigadeColumn, lastColumn);
+        var stoppedAtCol = SpreadsheetImportFileHelper.RequireExcelColumn(request.StoppedAtColumn, lastColumn);
+        var stoppedByCol = SpreadsheetImportFileHelper.RequireExcelColumn(request.StoppedByColumn, lastColumn);
+        var remarksCol = SpreadsheetImportFileHelper.RequireExcelColumn(request.RemarksColumn, lastColumn);
+        var masterCol = SpreadsheetImportFileHelper.ToExcelColumn(request.MasterColumn, lastColumn);
+        var restartedCol = SpreadsheetImportFileHelper.ToExcelColumn(request.RestartedAtColumn, lastColumn);
+        var workCol = SpreadsheetImportFileHelper.ToExcelColumn(request.WorkColumn, lastColumn);
+
+        var required = new[] { dateCol, brigadeCol, stoppedAtCol, stoppedByCol, remarksCol };
+        if (required.Distinct().Count() != required.Length)
+        {
+            throw new SpreadsheetImportException(ApiErrorCodes.SpreadsheetImportMappingRequired);
+        }
+
+        var brigadeIndex = await LoadBrigadeIndexAsync(cancellationToken);
+        var workIndex = await CatalogTextLookup.LoadWorkIndexAsync(_db, cancellationToken);
+        var existingKeys = await LoadExistingKeysAsync(cancellationToken);
+        var seenInFile = new HashSet<string>(StringComparer.Ordinal);
+        var missingSeen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        for (var row = 2; row <= lastRow; row++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (IsRowBlank(sheet, row, dateCol, brigadeCol, stoppedAtCol, stoppedByCol, remarksCol, masterCol, restartedCol, workCol))
+            {
+                continue;
+            }
+
+            response.TotalRows++;
+
+            if (!SpreadsheetImportFileHelper.TryReadDateOnlyCell(sheet.Cell(row, dateCol), out var reportDate)
+                || reportDate is null)
+            {
+                AddAnalyzeError(response, row, reportDate is null && sheet.Cell(row, dateCol).IsEmpty()
+                    ? RowErrorDateRequired
+                    : RowErrorDateInvalid);
+                continue;
+            }
+
+            var brigadeRaw = SpreadsheetImportFileHelper.ReadCell(sheet, row, brigadeCol);
+            if (string.IsNullOrWhiteSpace(brigadeRaw))
+            {
+                AddAnalyzeError(response, row, RowErrorBrigadeRequired);
+                continue;
+            }
+
+            if (!TryResolveBrigade(brigadeIndex, brigadeRaw, out var brigade))
+            {
+                var detail = brigadeRaw.Trim();
+                AddAnalyzeError(response, row, RowErrorBrigadeUnknown, detail);
+                if (missingSeen.Add(detail) && response.MissingBrigades.Count < 100)
+                {
+                    response.MissingBrigades.Add(detail);
+                }
+
+                continue;
+            }
+
+            if (!SpreadsheetImportFileHelper.TryReadTimeOnlyCell(sheet.Cell(row, stoppedAtCol), out var stoppedAt)
+                || stoppedAt is null)
+            {
+                AddAnalyzeError(response, row, sheet.Cell(row, stoppedAtCol).IsEmpty()
+                    ? RowErrorStoppedAtRequired
+                    : RowErrorStoppedAtInvalid);
+                continue;
+            }
+
+            TimeOnly? restartedAt = null;
+            if (restartedCol is int rCol
+                && !SpreadsheetImportFileHelper.TryReadTimeOnlyCell(sheet.Cell(row, rCol), out restartedAt))
+            {
+                AddAnalyzeError(response, row, RowErrorRestartedAtInvalid);
+                continue;
+            }
+
+            var stoppedBy = SpreadsheetImportFileHelper.ReadCell(sheet, row, stoppedByCol).Trim();
+            if (string.IsNullOrWhiteSpace(stoppedBy))
+            {
+                AddAnalyzeError(response, row, RowErrorStoppedByRequired);
+                continue;
+            }
+
+            var masterRaw = masterCol is int mCol
+                ? SpreadsheetImportFileHelper.ReadCell(sheet, row, mCol).Trim()
+                : string.Empty;
+            var masterName = string.IsNullOrWhiteSpace(masterRaw) ? brigade.DisplayName : masterRaw;
+
+            var workRaw = workCol is int wCol
+                ? SpreadsheetImportFileHelper.ReadCell(sheet, row, wCol).Trim()
+                : string.Empty;
+            if (workRaw.Length > MaxWorkLength)
+            {
+                AddAnalyzeError(response, row, RowErrorWorkTooLong);
+                continue;
+            }
+
+            // Длина после привязки к справочнику — как при записи, но без создания пункта.
+            if (workRaw.Length > 0
+                && workIndex.ByKey.TryGetValue(CatalogTextLookup.NormKey(workRaw), out var workLite)
+                && workLite.Text.Trim().Length > MaxWorkLength)
+            {
+                AddAnalyzeError(response, row, RowErrorWorkTooLong);
+                continue;
+            }
+
+            var remarksRaw = ReadRemarkCell(sheet, row, remarksCol);
+            var remarkTexts = ParseRemarkLines(remarksRaw);
+            if (remarkTexts.Count == 0)
+            {
+                AddAnalyzeError(response, row, RowErrorRemarksRequired);
+                continue;
+            }
+
+            var dedupeKey = BuildDedupeKey(brigade.Id, reportDate.Value, stoppedAt.Value, masterName, stoppedBy);
+            if (!seenInFile.Add(dedupeKey) || existingKeys.Contains(dedupeKey))
+            {
+                AddAnalyzeError(response, row, RowErrorDuplicate);
+                response.Duplicates++;
+                continue;
+            }
+
+            existingKeys.Add(dedupeKey);
+            response.OkRows++;
+        }
+
+        return response;
+    }
+
+    private static void AddAnalyzeError(
+        SpreadsheetImportAnalyzeResponse response,
+        int row,
+        string code,
+        string? detail = null)
+    {
+        response.Errors++;
+        if (response.SampleErrors.Count < SpreadsheetImportFileHelper.MaxErrorRowsReturned)
+        {
+            response.SampleErrors.Add(new SpreadsheetImportRowError
+            {
+                RowNumber = row,
+                Code = code,
+                Detail = detail
+            });
+        }
+    }
+
     /// <summary>Индекс бригад для импорта (остановки / ППК).</summary>
     internal async Task<BrigadeLookupIndex> LoadBrigadeIndexAsync(CancellationToken cancellationToken)
     {

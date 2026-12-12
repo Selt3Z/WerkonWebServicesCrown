@@ -36,8 +36,10 @@ public sealed class SummaryModel(CrownApiClient api, AppTime time) : PageModel
     public bool CanPickUser =>
         User.IsInRole(AppRoles.Administrator) || User.IsInRole(AppRoles.Dispatcher);
 
-    /// <summary>Staff без выбранного подразделения — сводку не грузим.</summary>
-    public bool NeedsUserPick => CanPickUser && (UserId is null || UserId == Guid.Empty);
+    /// <summary>Staff без выбранного подразделения смотрит сводку по всем.</summary>
+    public bool NeedsUserPick => false;
+
+    public bool ShowingAll => CanPickUser && (UserId is null || UserId == Guid.Empty);
 
     /// <summary>От года самой старой заявки до «сегодня» в AppTimeZone.</summary>
     public IReadOnlyList<int> AvailableYears { get; private set; } = [];
@@ -62,24 +64,12 @@ public sealed class SummaryModel(CrownApiClient api, AppTime time) : PageModel
             UserId = null;
         }
 
-        if (NeedsUserPick)
-        {
-            var assignees = await api.GetAsync<List<RequestAssignee>>("api/requests/assignees", HttpContext.RequestAborted);
-            if (assignees.IsUnauthorized)
-            {
-                return Challenge();
-            }
-
-            AvailableUsers = assignees.Data ?? [];
-            return Page();
-        }
-
         var url = UiHelpers.BuildUrl(
             "api/summary",
             ("period", Period),
             ("year", Year?.ToString()),
             ("month", Month?.ToString()),
-            ("userId", CanPickUser ? UserId?.ToString() : null));
+            ("userId", CanPickUser && !ShowingAll ? UserId?.ToString() : null));
 
         var result = await api.GetAsync<SummaryResponse>(url, HttpContext.RequestAborted);
         if (result.IsUnauthorized)
@@ -96,7 +86,7 @@ public sealed class SummaryModel(CrownApiClient api, AppTime time) : PageModel
         Summary = result.Data;
         if (CanPickUser)
         {
-            UserId = Summary.UserId;
+            UserId = Summary.UserId == Guid.Empty ? null : Summary.UserId;
             AvailableUsers = Summary.AvailableUsers?
                 .Select(u => new RequestAssignee
                 {
@@ -116,7 +106,7 @@ public sealed class SummaryModel(CrownApiClient api, AppTime time) : PageModel
             "/summary",
             ("period", period),
             ("year", period == "year" ? Year?.ToString() : null),
-            ("userId", CanPickUser ? UserId?.ToString() : null));
+            ("userId", CanPickUser && UserId is Guid picked && picked != Guid.Empty ? picked.ToString() : null));
 
     public string SelfId =>
         User.FindFirstValue(ClaimTypes.NameIdentifier) ?? string.Empty;

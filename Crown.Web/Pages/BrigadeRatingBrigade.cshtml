@@ -2,6 +2,15 @@
 @model BrigadeRatingBrigadeModel
 @{
     ViewData["Title"] = Model.BrigadeName;
+    var tab = Model.ActiveTab;
+    var inspKind = Model.InspectionKind;
+    var emptyInspColspan = inspKind switch
+    {
+        BrigadeInspectionKind.Supervising => 13,
+        BrigadeInspectionKind.Pdk => 10,
+        BrigadeInspectionKind.Okn => 11,
+        _ => 12
+    };
 }
 
 <div class="crown-page-head">
@@ -21,13 +30,9 @@ else
 
     @if (Model.Rank is { } r)
     {
-        <section class="summary-cards summary-cards-grid mb-3">
+        <section class="summary-cards summary-cards-grid summary-cards-one-row mb-3">
             <article class="summary-card">
-                <div class="summary-card-label">Скор</div>
-                <div class="summary-card-value">@r.Score.ToString("0.##")</div>
-            </article>
-            <article class="summary-card">
-                <div class="summary-card-label">Открытые</div>
+                <div class="summary-card-label">Неустранённые</div>
                 <div class="summary-card-value">@r.UnresolvedClaimCount</div>
             </article>
             <article class="summary-card">
@@ -43,7 +48,11 @@ else
                 <div class="summary-card-value">@r.InspectionCount</div>
             </article>
             <article class="summary-card">
-                <div class="summary-card-label">Часы</div>
+                <div class="summary-card-label">ППК / УПП</div>
+                <div class="summary-card-value">@r.PpkCount / @r.UppCount</div>
+            </article>
+            <article class="summary-card">
+                <div class="summary-card-label">Часы остановок</div>
                 <div class="summary-card-value">@r.TotalHours.ToString("0.##")</div>
             </article>
             <article class="summary-card">
@@ -61,14 +70,364 @@ else
         <p class="text-muted mb-3">За выбранный период по бригаде в рейтинге нет строк — всё равно можно открыть списки.</p>
     }
 
-    <section class="entity-panel">
+    <section class="entity-panel mb-3">
         <h2 class="section-title">Разделы</h2>
-        <p class="text-muted small mb-2">Фильтр по этой бригаде и периоду рейтинга.</p>
+        <p class="text-muted small mb-2">Таблицы этой бригады за период рейтинга.</p>
         <div class="d-flex flex-wrap gap-2">
-            <a class="btn btn-outline-primary" href="@Model.StoppagesUrl">Остановки</a>
-            <a class="btn btn-outline-primary" href="@Model.InspectionsUrl">Проверки</a>
-            <a class="btn btn-outline-primary" href="@Model.PpkUrl">ППК</a>
-            <a class="btn btn-outline-primary" href="@Model.SupervisorSummaryUrl">Сводка СВ</a>
+            <a class="btn @(tab == "stoppages" ? "btn-primary" : "btn-outline-primary")" href="@Model.TabUrl("stoppages")">Остановки</a>
+            <a class="btn @(tab == "inspections" ? "btn-primary" : "btn-outline-primary")" href="@Model.TabUrl("inspections", "supervising")">Проверки</a>
+            <a class="btn @(tab == "ppk" ? "btn-primary" : "btn-outline-primary")" href="@Model.TabUrl("ppk")">ППК</a>
+            <a class="btn @(tab == "supervisor" ? "btn-primary" : "btn-outline-primary")" href="@Model.TabUrl("supervisor")">Сводка СВ</a>
         </div>
     </section>
+
+    @if (!string.IsNullOrEmpty(Model.TableError))
+    {
+        <div class="alert alert-danger">@Model.TableError</div>
+    }
+
+    @if (tab == "inspections")
+    {
+        <div class="list-filters mb-3">
+            <a class="btn btn-sm @(inspKind == BrigadeInspectionKind.Supervising ? "btn-secondary" : "btn-outline-secondary")"
+               href="@Model.TabUrl("inspections", "supervising")">Супервайзинг</a>
+            <a class="btn btn-sm @(inspKind == BrigadeInspectionKind.Pdk ? "btn-secondary" : "btn-outline-secondary")"
+               href="@Model.TabUrl("inspections", "pdk")">ПДК</a>
+            <a class="btn btn-sm @(inspKind == BrigadeInspectionKind.Pbiot ? "btn-secondary" : "btn-outline-secondary")"
+               href="@Model.TabUrl("inspections", "pbiot")">ПБиОТ</a>
+            <a class="btn btn-sm @(inspKind == BrigadeInspectionKind.Okn ? "btn-secondary" : "btn-outline-secondary")"
+               href="@Model.TabUrl("inspections", "okn")">ОКН</a>
+        </div>
+    }
+
+    @if (tab == "stoppages")
+    {
+        @Html.AntiForgeryToken()
+        <section class="entity-panel">
+            <div class="crown-table-wrap brigade-stoppages-period-wrap">
+                <table class="table crown-table">
+                    <thead>
+                    <tr>
+                        <th>Дата</th>
+                        <th>Бригада</th>
+                        <th>Мастер</th>
+                        <th>Кто остановил</th>
+                        <th>Стоп</th>
+                        <th>Пуск</th>
+                        <th>Часы</th>
+                        <th>Пункты</th>
+                        <th>Работа</th>
+                    </tr>
+                    </thead>
+                    <tbody data-infinite-scroll
+                           data-more-url="@Model.MoreUrl"
+                           data-skip="@Model.Stoppages.Count"
+                           data-has-more="@(Model.HasMore ? "true" : "false")">
+                    @if (Model.Stoppages.Count == 0 && string.IsNullOrEmpty(Model.TableError))
+                    {
+                        <tr class="crown-empty-row"><td colspan="9" class="text-muted text-center">Нет остановок.</td></tr>
+                    }
+                    else
+                    {
+                        <partial name="_StoppageListRows" model="(Model.CanEnter, Model.Stoppages)" />
+                    }
+                    </tbody>
+                </table>
+            </div>
+        </section>
+        <div class="infinite-scroll-sentinel" hidden></div>
+
+        <div class="brigade-remarks-overlay d-none" id="brigadeRemarksOverlay" hidden>
+            <div class="brigade-remarks-panel" role="dialog" aria-modal="true" aria-labelledby="brigadeRemarksModalLabel">
+                <div class="brigade-remarks-panel-head">
+                    <h2 class="section-title mb-0" id="brigadeRemarksModalLabel">Пункты акта</h2>
+                    <button type="button" class="btn btn-outline-secondary btn-sm" id="brigadeRemarksClose" aria-label="Закрыть">✕</button>
+                </div>
+                <p class="text-muted mb-2" id="brigadeRemarksMeta"></p>
+                <div id="brigadeRemarksList" class="brigade-remarks-list"></div>
+                <p class="text-danger d-none" id="brigadeRemarksError"></p>
+            </div>
+        </div>
+    }
+    else if (tab == "inspections")
+    {
+        <section class="entity-panel">
+            <div class="crown-table-wrap inspections-table-wrap">
+                <table class="table crown-table inspections-table">
+                    <thead>
+                    <tr>
+                        @if (inspKind == BrigadeInspectionKind.Supervising)
+                        {
+                            <th>№</th>
+                            <th>Дата</th>
+                            <th>Цех</th>
+                            <th>Бригада №</th>
+                            <th>ФИО Мастера</th>
+                            <th>П/З/О</th>
+                            <th>Скважина</th>
+                            <th>Нарушения</th>
+                            <th>Должность</th>
+                            <th>ФИО Проверяющего</th>
+                            <th>Остановочный пункт</th>
+                            <th>Объяснительная</th>
+                            <th>Дата устранения</th>
+                        }
+                        else if (inspKind == BrigadeInspectionKind.Pdk)
+                        {
+                            <th>№</th>
+                            <th>Дата</th>
+                            <th>Цех</th>
+                            <th>Бригада №</th>
+                            <th>ФИО Мастера</th>
+                            <th>Нарушения</th>
+                            <th>Должность</th>
+                            <th>ФИО Проверяющего</th>
+                            <th>Дата устранения</th>
+                            <th>Ответственный за устранения</th>
+                        }
+                        else if (inspKind == BrigadeInspectionKind.Okn)
+                        {
+                            <th>№</th>
+                            <th>Дата</th>
+                            <th>Цех</th>
+                            <th>Бригада №</th>
+                            <th>ФИО Мастера</th>
+                            <th>№ предписания</th>
+                            <th>Нарушения</th>
+                            <th>Должность</th>
+                            <th>ФИО Проверяющего</th>
+                            <th>Дата устранения</th>
+                            <th>Отчет направлен</th>
+                        }
+                        else
+                        {
+                            <th>№</th>
+                            <th>Дата</th>
+                            <th>Цех</th>
+                            <th>Бригада №</th>
+                            <th>ФИО Мастера</th>
+                            <th>Скважина</th>
+                            <th>Нарушения</th>
+                            <th>Должность</th>
+                            <th>ФИО Проверяющего</th>
+                            <th>Дата устранения</th>
+                            <th>Отчёт об устранении</th>
+                            <th>Ответственный за устранения</th>
+                        }
+                    </tr>
+                    </thead>
+                    <tbody data-infinite-scroll
+                           data-more-url="@Model.MoreUrl"
+                           data-skip="@Model.Inspections.Count"
+                           data-has-more="@(Model.HasMore ? "true" : "false")">
+                    @if (Model.Inspections.Count == 0 && string.IsNullOrEmpty(Model.TableError))
+                    {
+                        <tr class="crown-empty-row"><td colspan="@emptyInspColspan" class="text-muted text-center">Нет проверок.</td></tr>
+                    }
+                    else
+                    {
+                        <partial name="_InspectionListRows" model="(inspKind, Model.CanEnter, Model.Inspections)" />
+                    }
+                    </tbody>
+                </table>
+            </div>
+        </section>
+        <div class="infinite-scroll-sentinel" hidden></div>
+    }
+    else if (tab == "ppk")
+    {
+        <section class="entity-panel">
+            <div class="crown-table-wrap inspections-table-wrap">
+                <table class="table crown-table inspections-table">
+                    <thead>
+                    <tr>
+                        <th>№</th>
+                        <th>Дата</th>
+                        <th>Цех</th>
+                        <th>Бригада №</th>
+                        <th>ФИО Мастера</th>
+                        <th>П/З/О</th>
+                        <th>Скважина</th>
+                        <th>Нарушения</th>
+                        <th>Должность</th>
+                        <th>ФИО Проверяющего</th>
+                        <th>Остановочный пункт</th>
+                        <th>Объяснительная</th>
+                        <th>Дата устранения</th>
+                    </tr>
+                    </thead>
+                    <tbody data-infinite-scroll
+                           data-more-url="@Model.MoreUrl"
+                           data-skip="@Model.Inspections.Count"
+                           data-has-more="@(Model.HasMore ? "true" : "false")">
+                    @if (Model.Inspections.Count == 0 && string.IsNullOrEmpty(Model.TableError))
+                    {
+                        <tr class="crown-empty-row"><td colspan="13" class="text-muted text-center">Нет записей ППК.</td></tr>
+                    }
+                    else
+                    {
+                        <partial name="_InspectionListRows" model="(BrigadeInspectionKind.Ppk, Model.CanEnter, Model.Inspections)" />
+                    }
+                    </tbody>
+                </table>
+            </div>
+        </section>
+        <div class="infinite-scroll-sentinel" hidden></div>
+    }
+    else if (tab == "supervisor")
+    {
+        <section class="entity-panel">
+            <div class="crown-table-wrap">
+                <table class="table crown-table">
+                    <thead>
+                    <tr>
+                        <th>Дата</th>
+                        <th>Бригада</th>
+                        <th>Скважина</th>
+                        <th>Цех</th>
+                        <th>Супервайзер</th>
+                        <th>Нарушений</th>
+                        <th>Ост.ч</th>
+                        <th>Штраф.ч</th>
+                    </tr>
+                    </thead>
+                    <tbody data-infinite-scroll
+                           data-more-url="@Model.MoreUrl"
+                           data-skip="@Model.SupervisorVisits.Count"
+                           data-has-more="@(Model.HasMore ? "true" : "false")">
+                    @if (Model.SupervisorVisits.Count == 0 && string.IsNullOrEmpty(Model.TableError))
+                    {
+                        <tr class="crown-empty-row"><td colspan="8" class="text-muted text-center">Нет визитов.</td></tr>
+                    }
+                    else
+                    {
+                        <partial name="_SupervisorSummaryListRows" model="(Model.CanEnter, Model.SupervisorVisits)" />
+                    }
+                    </tbody>
+                </table>
+            </div>
+        </section>
+        <div class="infinite-scroll-sentinel" hidden></div>
+    }
+}
+
+@section Scripts {
+<script>
+(() => {
+    const canEnter = @(Model.CanEnter ? "true" : "false");
+    const period = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.Period));
+    const from = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.From?.ToString("yyyy-MM-dd")));
+    const to = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.To?.ToString("yyyy-MM-dd")));
+    const year = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.Year?.ToString()));
+    const month = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.Month?.ToString()));
+    const tab = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.ActiveTab));
+    const insp = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.InspectionKind switch
+    {
+        BrigadeInspectionKind.Pdk => "pdk",
+        BrigadeInspectionKind.Pbiot => "pbiot",
+        BrigadeInspectionKind.Okn => "okn",
+        _ => "supervising"
+    }));
+    const brigadeId = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.Id.ToString()));
+    const overlay = document.getElementById('brigadeRemarksOverlay');
+    const list = document.getElementById('brigadeRemarksList');
+    const meta = document.getElementById('brigadeRemarksMeta');
+    const err = document.getElementById('brigadeRemarksError');
+    const antiforgery = document.querySelector('input[name="__RequestVerificationToken"]')?.value || '';
+
+    function openOverlay(el) {
+        el.classList.remove('d-none');
+        el.hidden = false;
+    }
+    function closeOverlay(el) {
+        el.classList.add('d-none');
+        el.hidden = true;
+    }
+    document.getElementById('brigadeRemarksClose')?.addEventListener('click', () => closeOverlay(overlay));
+    overlay?.addEventListener('click', (e) => { if (e.target === overlay) closeOverlay(overlay); });
+
+    document.querySelector('[data-infinite-scroll]')?.addEventListener('click', (e) => {
+        const btn = e.target.closest('.brigade-remarks-open');
+        if (btn) {
+            e.stopPropagation();
+            openRemarks(btn.getAttribute('data-stoppage-id'));
+            return;
+        }
+        const tr = e.target.closest('tr.crown-row-link');
+        if (!tr || e.target.closest('button, a, input, select, label')) return;
+        const href = tr.getAttribute('data-href');
+        if (href) window.location.href = href;
+    });
+
+    function resolveAction(remarkId, nextResolved) {
+        const q = new URLSearchParams({
+            handler: 'ResolveRemark',
+            remarkId,
+            isResolved: nextResolved ? 'true' : 'false',
+            period: period || 'month',
+            tab: tab || 'stoppages'
+        });
+        if (from) q.set('from', from);
+        if (to) q.set('to', to);
+        if (year) q.set('year', year);
+        if (month) q.set('month', month);
+        if (insp) q.set('insp', insp);
+        return `/brigade-rating/brigade/${brigadeId}?${q.toString()}`;
+    }
+
+    async function openRemarks(id) {
+        if (!list || !overlay) return;
+        list.innerHTML = '<p class="text-muted">Загрузка…</p>';
+        err.classList.add('d-none');
+        meta.textContent = '';
+        openOverlay(overlay);
+        try {
+            const res = await fetch(`/brigade-rating/brigade/${brigadeId}?handler=Stoppage&stoppageId=${encodeURIComponent(id)}`);
+            if (!res.ok) throw new Error('load_failed');
+            const data = await res.json();
+            meta.textContent = `${data.brigadeName} · ${data.reportDate} · ${data.masterName}`;
+            if (!data.remarks?.length) {
+                list.innerHTML = '<p class="text-muted">Пунктов нет.</p>';
+                return;
+            }
+            list.innerHTML = '';
+            data.remarks.forEach((r, i) => {
+                const row = document.createElement('div');
+                row.className = 'brigade-remark-row';
+                const text = document.createElement('div');
+                text.className = 'brigade-remark-text';
+                const comment = r.comment && !r.isManual ? ` (${r.comment})` : '';
+                text.textContent = `${i + 1}. ${r.text}${comment}`;
+                row.appendChild(text);
+                if (canEnter) {
+                    const form = document.createElement('form');
+                    form.method = 'post';
+                    form.action = resolveAction(r.id, !r.isResolved);
+                    const token = document.createElement('input');
+                    token.type = 'hidden';
+                    token.name = '__RequestVerificationToken';
+                    token.value = antiforgery;
+                    form.appendChild(token);
+                    const toggle = document.createElement('button');
+                    toggle.type = 'submit';
+                    toggle.className = r.isResolved ? 'btn btn-sm btn-outline-success' : 'btn btn-sm btn-outline-warning';
+                    toggle.textContent = r.isResolved ? 'Выполнено' : 'Не устранено';
+                    form.appendChild(toggle);
+                    row.appendChild(form);
+                } else {
+                    const badge = document.createElement('span');
+                    badge.className = r.isResolved ? 'badge bg-success' : 'badge bg-warning text-dark';
+                    badge.textContent = r.isResolved ? 'Выполнено' : 'Не устранено';
+                    row.appendChild(badge);
+                }
+                list.appendChild(row);
+            });
+        } catch {
+            list.innerHTML = '';
+            err.textContent = 'Не удалось загрузить пункты.';
+            err.classList.remove('d-none');
+        }
+    }
+})();
+</script>
 }

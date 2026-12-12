@@ -90,7 +90,7 @@
 
 @if (!string.IsNullOrEmpty(Model.Error))
 {
-    <div class="alert alert-danger" id="server-error" role="alert">@Model.Error</div>
+    <div class="alert alert-danger" id="server-error" role="alert" style="white-space: pre-wrap;">@Model.Error</div>
 }
 
 <div class="alert alert-danger d-none" id="client-error" role="alert"></div>
@@ -135,7 +135,7 @@
 
     <div class="mb-1 d-flex flex-wrap align-items-center gap-3 @Hid("inspection")" data-mode="inspection" id="kind-block">
         <span class="form-label mb-0">Вид проверки</span>
-        @foreach (var (kindValue, kindLabel) in new[] { ("Supervising", "Супервайзинг"), ("Pdk", "ПДК"), ("Pbiot", "ПБиОТ"), ("Ppk", "ППК") })
+        @foreach (var (kindValue, kindLabel) in new[] { ("Supervising", "Супервайзинг"), ("Pdk", "ПДК"), ("Pbiot", "ПБиОТ"), ("Okn", "ОКН"), ("Ppk", "ППК") })
         {
             <div class="form-check form-check-inline m-0">
                 <input class="form-check-input" type="radio" name="Input.Kind" id="kind-@kindValue" value="@kindValue"
@@ -348,6 +348,16 @@
             <input class="form-control" type="text" asp-for="Input.FixResponsibleText" id="fix-responsible-text" maxlength="500" />
         </div>
 
+        @* ОКН: как ПДК, плюс № предписания и дата направления отчёта *@
+        <div class="mb-2 @Hid("inspection", "Okn")" data-mode="inspection" data-kind="Okn">
+            <label class="form-label" for="prescription-number"><span class="form-label-line">№ предписания</span></label>
+            <input class="form-control" type="text" asp-for="Input.PrescriptionNumber" id="prescription-number" maxlength="50" />
+        </div>
+        <div class="mb-2 @Hid("inspection", "Okn")" data-mode="inspection" data-kind="Okn">
+            <label class="form-label" for="report-sent-date"><span class="form-label-line">Отчет направлен</span></label>
+            <input class="form-control" type="date" asp-for="Input.ReportSentDate" id="report-sent-date" />
+        </div>
+
         @* ПБиОТ *@
         <div class="mb-2 @Hid("inspection", "Pbiot")" data-mode="inspection" data-kind="Pbiot">
             <label class="form-label" for="fix-responsible-select"><span class="form-label-line">Ответственный за устранение</span></label>
@@ -404,6 +414,13 @@
                 <input class="form-check-input" type="checkbox" id="is-upp-pdk" name="Input.IsUpp" value="true"
                        @(Model.Input.IsUpp ? "checked" : null) />
                 <label class="form-check-label" for="is-upp-pdk">УПП (незапуск бригады)</label>
+            </div>
+        </div>
+        <div class="mb-2 brigade-flags-block @Hid("inspection", "Okn")" data-mode="inspection" data-kind="Okn" style="grid-column: 1 / -1;">
+            <div class="form-check m-0">
+                <input class="form-check-input" type="checkbox" id="is-upp-okn" name="Input.IsUpp" value="true"
+                       @(Model.Input.IsUpp ? "checked" : null) />
+                <label class="form-check-label" for="is-upp-okn">УПП (незапуск бригады)</label>
             </div>
         </div>
 
@@ -518,6 +535,7 @@
         });
         const inspList = kind === 'Pdk' ? '/brigade-rating/inspections/pdk'
             : kind === 'Pbiot' ? '/brigade-rating/inspections/pbiot'
+            : kind === 'Okn' ? '/brigade-rating/inspections/okn'
             : kind === 'Ppk' ? '/brigade-rating/ppk'
             : '/brigade-rating/inspections/supervising';
         $('cancel-link').setAttribute('href', mode === 'inspection' ? inspList : '/brigade-rating');

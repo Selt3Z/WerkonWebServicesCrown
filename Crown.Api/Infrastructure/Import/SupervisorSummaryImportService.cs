@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using ClosedXML.Excel;
 using Crown.Contracts.BrigadeRating;
 using Crown.Contracts.Common;
@@ -66,6 +67,144 @@ public sealed class SupervisorSummaryImportService(
         return response;
     }
 
+    /// <summary>Сухой прогон: сколько пропустят/упадут/создадут — без записи в БД.</summary>
+    public async Task<SupervisorSummaryImportAnalyzeResponse> AnalyzeAsync(
+        SupervisorSummaryImportCommitRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var data = SpreadsheetImportFileHelper.DecodeBase64(request.FileBase64);
+        SpreadsheetImportFileHelper.ValidateFile(data, fileName: null);
+
+        var response = new SupervisorSummaryImportAnalyzeResponse();
+        using var workbook = SpreadsheetImportFileHelper.OpenWorkbook(data);
+        var sheet = workbook.Worksheets.First();
+        var (lastRow, lastColumn) = SpreadsheetImportFileHelper.GetUsedBounds(sheet);
+        var headerRow = DetectHeaderRow(sheet, lastRow, lastColumn);
+        var dataStart = headerRow + 1;
+        var cols = ResolveMappedColumns(request, lastColumn);
+
+        var brigadeIndex = await stoppageImport.LoadBrigadeIndexAsync(cancellationToken);
+        var existingKeys = await LoadExistingKeysAsync(cancellationToken);
+        var visitKeys = new HashSet<string>(StringComparer.Ordinal);
+        var missingSeen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        for (var row = dataStart; row <= lastRow; row++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            if (IsRowBlank(sheet, row, cols.WellCol, cols.BrigadeCol, cols.DateCol, cols.ViolationCol,
+                    cols.ContractorCol, cols.OilCol, cols.WorkshopCol, cols.EnterpriseCol, cols.RepairCol,
+                    cols.WorkTypeCol, cols.WorkDuringCol, cols.StartedCol, cols.EndedCol, cols.SupervisorCol,
+                    cols.DescriptionCol, cols.MeasuresCol, cols.StopHoursCol, cols.PenaltyCol, cols.FixCol,
+                    cols.NoteCol))
+            {
+                continue;
+            }
+
+            response.TotalRows++;
+
+            var contractorRaw = SpreadsheetImportFileHelper.ReadCell(sheet, row, cols.ContractorCol);
+            if (!IsMasterneftContractor(contractorRaw))
+            {
+                response.SkipNotMasterneft++;
+                continue;
+            }
+
+            if (!SpreadsheetImportFileHelper.TryReadDateOnlyCell(sheet.Cell(row, cols.DateCol), out var visitDate)
+                || visitDate is null)
+            {
+                AddAnalyzeError(response, row,
+                    sheet.Cell(row, cols.DateCol).IsEmpty() ? RowErrorDateRequired : RowErrorDateInvalid);
+                continue;
+            }
+
+            var brigadeRaw = SpreadsheetImportFileHelper.ReadCell(sheet, row, cols.BrigadeCol);
+            if (string.IsNullOrWhiteSpace(brigadeRaw))
+            {
+                AddAnalyzeError(response, row, RowErrorBrigadeRequired);
+                continue;
+            }
+
+            if (!TryResolveBrigadeByDigits(brigadeIndex, brigadeRaw, out var brigade))
+            {
+                var hint = ExtractBrigadeDigits(brigadeRaw);
+                var detail = string.IsNullOrEmpty(hint) ? brigadeRaw.Trim() : $"{brigadeRaw.Trim()} → №{hint}";
+                AddAnalyzeError(response, row, RowErrorBrigadeUnknown, detail);
+                if (missingSeen.Add(detail) && response.MissingBrigades.Count < 100)
+                {
+                    response.MissingBrigades.Add(detail);
+                }
+
+                continue;
+            }
+
+            var well = SpreadsheetImportFileHelper.ReadCell(sheet, row, cols.WellCol).Trim();
+            if (string.IsNullOrWhiteSpace(well))
+            {
+                AddAnalyzeError(response, row, RowErrorWellRequired);
+                continue;
+            }
+
+            TimeOnly? startedAt = null;
+            if (cols.StartedCol is int sCol
+                && !SpreadsheetImportFileHelper.TryReadTimeOnlyCell(sheet.Cell(row, sCol), out startedAt))
+            {
+                AddAnalyzeError(response, row, RowErrorStartedAtInvalid);
+                continue;
+            }
+
+            TimeOnly? endedAt = null;
+            if (cols.EndedCol is int eCol
+                && !SpreadsheetImportFileHelper.TryReadTimeOnlyCell(sheet.Cell(row, eCol), out endedAt))
+            {
+                AddAnalyzeError(response, row, RowErrorEndedAtInvalid);
+                continue;
+            }
+
+            if (cols.StopHoursCol is int shCol)
+            {
+                var raw = SpreadsheetImportFileHelper.ReadCell(sheet, row, shCol);
+                if (!string.IsNullOrWhiteSpace(raw)
+                    && !SpreadsheetImportFileHelper.TryParseDecimal(raw, out _))
+                {
+                    AddAnalyzeError(response, row, RowErrorHoursInvalid);
+                    continue;
+                }
+            }
+
+            if (cols.PenaltyCol is int pCol)
+            {
+                var raw = SpreadsheetImportFileHelper.ReadCell(sheet, row, pCol);
+                if (!string.IsNullOrWhiteSpace(raw)
+                    && !SpreadsheetImportFileHelper.TryParseDecimal(raw, out _))
+                {
+                    AddAnalyzeError(response, row, RowErrorHoursInvalid);
+                    continue;
+                }
+            }
+
+            var supervisor = cols.SupervisorCol is int svCol
+                ? SpreadsheetImportFileHelper.ReadCell(sheet, row, svCol).Trim()
+                : string.Empty;
+
+            var visitKey = BuildVisitKey(
+                brigade.Id, well, visitDate.Value, startedAt, endedAt, supervisor);
+
+            if (existingKeys.Contains(visitKey))
+            {
+                AddAnalyzeError(response, row, RowErrorDuplicate);
+                response.DuplicateVisits++;
+                continue;
+            }
+
+            response.OkRows++;
+            visitKeys.Add(visitKey);
+        }
+
+        response.EstimatedVisits = visitKeys.Count;
+        return response;
+    }
+
     public async Task<SpreadsheetImportCommitResponse> CommitAsync(
         SupervisorSummaryImportCommitRequest request,
         CancellationToken cancellationToken = default)
@@ -81,34 +220,27 @@ public sealed class SupervisorSummaryImportService(
         var headerRow = DetectHeaderRow(sheet, lastRow, lastColumn);
         var dataStart = headerRow + 1;
 
-        var wellCol = SpreadsheetImportFileHelper.RequireExcelColumn(request.WellNumberColumn, lastColumn);
-        var brigadeCol = SpreadsheetImportFileHelper.RequireExcelColumn(request.BrigadeColumn, lastColumn);
-        var dateCol = SpreadsheetImportFileHelper.RequireExcelColumn(request.VisitDateColumn, lastColumn);
-        var violationCol = SpreadsheetImportFileHelper.RequireExcelColumn(request.ViolationTypeColumn, lastColumn);
-        // Подрядчик в UI не храним — только фильтр «мастернефть».
-        var contractorCol = SpreadsheetImportFileHelper.RequireExcelColumn(request.ContractorColumn, lastColumn);
-
-        var required = new[] { wellCol, brigadeCol, dateCol, violationCol, contractorCol };
-        if (required.Distinct().Count() != required.Length)
-        {
-            throw new SpreadsheetImportException(ApiErrorCodes.SpreadsheetImportMappingRequired);
-        }
-
-        var oilCol = SpreadsheetImportFileHelper.ToExcelColumn(request.OilFieldColumn, lastColumn);
-        var workshopCol = SpreadsheetImportFileHelper.ToExcelColumn(request.WorkshopColumn, lastColumn);
-        var enterpriseCol = SpreadsheetImportFileHelper.ToExcelColumn(request.EnterpriseColumn, lastColumn);
-        var repairCol = SpreadsheetImportFileHelper.ToExcelColumn(request.RepairCodeColumn, lastColumn);
-        var workTypeCol = SpreadsheetImportFileHelper.ToExcelColumn(request.WorkTypeColumn, lastColumn);
-        var workDuringCol = SpreadsheetImportFileHelper.ToExcelColumn(request.WorkDuringVisitColumn, lastColumn);
-        var startedCol = SpreadsheetImportFileHelper.ToExcelColumn(request.StartedAtColumn, lastColumn);
-        var endedCol = SpreadsheetImportFileHelper.ToExcelColumn(request.EndedAtColumn, lastColumn);
-        var supervisorCol = SpreadsheetImportFileHelper.ToExcelColumn(request.SupervisorColumn, lastColumn);
-        var descriptionCol = SpreadsheetImportFileHelper.ToExcelColumn(request.DescriptionColumn, lastColumn);
-        var measuresCol = SpreadsheetImportFileHelper.ToExcelColumn(request.MeasuresTakenColumn, lastColumn);
-        var stopHoursCol = SpreadsheetImportFileHelper.ToExcelColumn(request.StopHoursColumn, lastColumn);
-        var penaltyCol = SpreadsheetImportFileHelper.ToExcelColumn(request.PenaltyHoursColumn, lastColumn);
-        var fixCol = SpreadsheetImportFileHelper.ToExcelColumn(request.FixProposalColumn, lastColumn);
-        var noteCol = SpreadsheetImportFileHelper.ToExcelColumn(request.NoteColumn, lastColumn);
+        var cols = ResolveMappedColumns(request, lastColumn);
+        var wellCol = cols.WellCol;
+        var brigadeCol = cols.BrigadeCol;
+        var dateCol = cols.DateCol;
+        var violationCol = cols.ViolationCol;
+        var contractorCol = cols.ContractorCol;
+        var oilCol = cols.OilCol;
+        var workshopCol = cols.WorkshopCol;
+        var enterpriseCol = cols.EnterpriseCol;
+        var repairCol = cols.RepairCol;
+        var workTypeCol = cols.WorkTypeCol;
+        var workDuringCol = cols.WorkDuringCol;
+        var startedCol = cols.StartedCol;
+        var endedCol = cols.EndedCol;
+        var supervisorCol = cols.SupervisorCol;
+        var descriptionCol = cols.DescriptionCol;
+        var measuresCol = cols.MeasuresCol;
+        var stopHoursCol = cols.StopHoursCol;
+        var penaltyCol = cols.PenaltyCol;
+        var fixCol = cols.FixCol;
+        var noteCol = cols.NoteCol;
 
         var brigadeIndex = await stoppageImport.LoadBrigadeIndexAsync(cancellationToken);
         var actIndex = await CatalogTextLookup.LoadActIndexAsync(db, cancellationToken);
@@ -156,10 +288,15 @@ public sealed class SupervisorSummaryImportService(
                 continue;
             }
 
-            // Бригада только по цифрам («№205» / «205» → 205), знак № игнорируем.
+            // Сначала полный матч (КРС-219 / №205), иначе первая группа цифр — без склейки «205/1»→«2051».
             if (!TryResolveBrigadeByDigits(brigadeIndex, brigadeRaw, out var brigade))
             {
-                AddError(response, row, RowErrorBrigadeUnknown);
+                var hint = ExtractBrigadeDigits(brigadeRaw);
+                AddError(
+                    response,
+                    row,
+                    RowErrorBrigadeUnknown,
+                    string.IsNullOrEmpty(hint) ? brigadeRaw.Trim() : $"{brigadeRaw.Trim()} → №{hint}");
                 continue;
             }
 
@@ -540,14 +677,20 @@ public sealed class SupervisorSummaryImportService(
     }
 
     /// <summary>
-    /// Бригада по цифрам из ячейки («№205», «205», «бр. 7»). Знак №/# отбрасываем.
+    /// Бригада: полный разбор как у остановок, иначе первая группа цифр («№205», «бр. 7»).
+    /// Не склеиваем все цифры ячейки — «205/1» не должно стать «2051».
     /// </summary>
     internal static bool TryResolveBrigadeByDigits(
         BrigadeStoppageImportService.BrigadeLookupIndex index,
         string raw,
         out BrigadeStoppageImportService.BrigadeLite brigade)
     {
-        var digits = new string(raw.Where(char.IsDigit).ToArray());
+        if (BrigadeStoppageImportService.TryResolveBrigade(index, raw, out brigade))
+        {
+            return true;
+        }
+
+        var digits = ExtractBrigadeDigits(raw);
         if (string.IsNullOrEmpty(digits))
         {
             brigade = null!;
@@ -555,6 +698,24 @@ public sealed class SupervisorSummaryImportService(
         }
 
         return BrigadeStoppageImportService.TryResolveBrigade(index, digits, out brigade);
+    }
+
+    /// <summary>Первая группа 1–6 цифр, без ведущих нулей.</summary>
+    internal static string ExtractBrigadeDigits(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return string.Empty;
+        }
+
+        var m = Regex.Match(raw, @"\d{1,6}");
+        if (!m.Success)
+        {
+            return string.Empty;
+        }
+
+        var digits = m.Value.TrimStart('0');
+        return digits.Length == 0 ? "0" : digits;
     }
 
     private static string? ReadOpt(IXLWorksheet sheet, int row, int? col, int maxLen)
@@ -571,14 +732,102 @@ public sealed class SupervisorSummaryImportService(
         cols.Where(c => c is int).Cast<int>()
             .All(c => string.IsNullOrWhiteSpace(SpreadsheetImportFileHelper.ReadCell(sheet, row, c)));
 
-    private static void AddError(SpreadsheetImportCommitResponse response, int row, string code)
+    private static void AddError(
+        SpreadsheetImportCommitResponse response,
+        int row,
+        string code,
+        string? detail = null)
     {
         response.Errors++;
         if (response.ErrorRows.Count < SpreadsheetImportFileHelper.MaxErrorRowsReturned)
         {
-            response.ErrorRows.Add(new SpreadsheetImportRowError { RowNumber = row, Code = code });
+            response.ErrorRows.Add(new SpreadsheetImportRowError
+            {
+                RowNumber = row,
+                Code = code,
+                Detail = string.IsNullOrWhiteSpace(detail) ? null : detail.Trim()
+            });
         }
     }
+
+    private static void AddAnalyzeError(
+        SupervisorSummaryImportAnalyzeResponse response,
+        int row,
+        string code,
+        string? detail = null)
+    {
+        response.ErrorRows++;
+        if (response.SampleErrors.Count < SpreadsheetImportFileHelper.MaxErrorRowsReturned)
+        {
+            response.SampleErrors.Add(new SpreadsheetImportRowError
+            {
+                RowNumber = row,
+                Code = code,
+                Detail = string.IsNullOrWhiteSpace(detail) ? null : detail.Trim()
+            });
+        }
+    }
+
+    private static MappedColumns ResolveMappedColumns(
+        SupervisorSummaryImportCommitRequest request,
+        int lastColumn)
+    {
+        var wellCol = SpreadsheetImportFileHelper.RequireExcelColumn(request.WellNumberColumn, lastColumn);
+        var brigadeCol = SpreadsheetImportFileHelper.RequireExcelColumn(request.BrigadeColumn, lastColumn);
+        var dateCol = SpreadsheetImportFileHelper.RequireExcelColumn(request.VisitDateColumn, lastColumn);
+        var violationCol = SpreadsheetImportFileHelper.RequireExcelColumn(request.ViolationTypeColumn, lastColumn);
+        var contractorCol = SpreadsheetImportFileHelper.RequireExcelColumn(request.ContractorColumn, lastColumn);
+
+        var required = new[] { wellCol, brigadeCol, dateCol, violationCol, contractorCol };
+        if (required.Distinct().Count() != required.Length)
+        {
+            throw new SpreadsheetImportException(ApiErrorCodes.SpreadsheetImportMappingRequired);
+        }
+
+        return new MappedColumns(
+            wellCol,
+            brigadeCol,
+            dateCol,
+            violationCol,
+            contractorCol,
+            SpreadsheetImportFileHelper.ToExcelColumn(request.OilFieldColumn, lastColumn),
+            SpreadsheetImportFileHelper.ToExcelColumn(request.WorkshopColumn, lastColumn),
+            SpreadsheetImportFileHelper.ToExcelColumn(request.EnterpriseColumn, lastColumn),
+            SpreadsheetImportFileHelper.ToExcelColumn(request.RepairCodeColumn, lastColumn),
+            SpreadsheetImportFileHelper.ToExcelColumn(request.WorkTypeColumn, lastColumn),
+            SpreadsheetImportFileHelper.ToExcelColumn(request.WorkDuringVisitColumn, lastColumn),
+            SpreadsheetImportFileHelper.ToExcelColumn(request.StartedAtColumn, lastColumn),
+            SpreadsheetImportFileHelper.ToExcelColumn(request.EndedAtColumn, lastColumn),
+            SpreadsheetImportFileHelper.ToExcelColumn(request.SupervisorColumn, lastColumn),
+            SpreadsheetImportFileHelper.ToExcelColumn(request.DescriptionColumn, lastColumn),
+            SpreadsheetImportFileHelper.ToExcelColumn(request.MeasuresTakenColumn, lastColumn),
+            SpreadsheetImportFileHelper.ToExcelColumn(request.StopHoursColumn, lastColumn),
+            SpreadsheetImportFileHelper.ToExcelColumn(request.PenaltyHoursColumn, lastColumn),
+            SpreadsheetImportFileHelper.ToExcelColumn(request.FixProposalColumn, lastColumn),
+            SpreadsheetImportFileHelper.ToExcelColumn(request.NoteColumn, lastColumn));
+    }
+
+    private readonly record struct MappedColumns(
+        int WellCol,
+        int BrigadeCol,
+        int DateCol,
+        int ViolationCol,
+        int ContractorCol,
+        int? OilCol,
+        int? WorkshopCol,
+        int? EnterpriseCol,
+        int? RepairCol,
+        int? WorkTypeCol,
+        int? WorkDuringCol,
+        int? StartedCol,
+        int? EndedCol,
+        int? SupervisorCol,
+        int? DescriptionCol,
+        int? MeasuresCol,
+        int? StopHoursCol,
+        int? PenaltyCol,
+        int? FixCol,
+        int? NoteCol);
 
     private static string? NullIfEmpty(string? s) =>
         string.IsNullOrWhiteSpace(s) ? null : s.Trim();

@@ -6,6 +6,7 @@
     {
         BrigadeInspectionKind.Supervising => 13,
         BrigadeInspectionKind.Pdk => 10,
+        BrigadeInspectionKind.Okn => 11,
         _ => 12
     };
     var exportHref = UiHelpers.BuildUrl(
@@ -15,7 +16,8 @@
         ("from", Model.Period == "custom" ? Model.From?.ToString("yyyy-MM-dd") : null),
         ("to", Model.Period == "custom" ? Model.To?.ToString("yyyy-MM-dd") : null),
         ("year", Model.Period is "month" or "year" ? Model.Year?.ToString() : null),
-        ("month", Model.Period == "month" ? Model.Month?.ToString() : null));
+        ("month", Model.Period == "month" ? Model.Month?.ToString() : null),
+        ("brigadeUserId", Model.BrigadeUserId?.ToString()));
     var moreUrl = UiHelpers.BuildUrl(
         $"/brigade-rating/inspections/{Model.Kind}",
         ("handler", "More"),
@@ -23,7 +25,8 @@
         ("from", Model.Period == "custom" ? Model.From?.ToString("yyyy-MM-dd") : null),
         ("to", Model.Period == "custom" ? Model.To?.ToString("yyyy-MM-dd") : null),
         ("year", Model.Period is "month" or "year" ? Model.Year?.ToString() : null),
-        ("month", Model.Period == "month" ? Model.Month?.ToString() : null));
+        ("month", Model.Period == "month" ? Model.Month?.ToString() : null),
+        ("brigadeUserId", Model.BrigadeUserId?.ToString()));
 }
 
 <div class="crown-page-head">
@@ -33,7 +36,7 @@
         @if (Model.CanEnter)
         {
             <a class="btn btn-outline-primary btn-sm" href="/brigade-rating/inspections/@Model.Kind/import" title="xlsx с сопоставлением столбцов">Импорт</a>
-            <a class="btn btn-success btn-sm crown-head-icon-btn" href="@Model.AddUrl" title="Добавить проверку @Model.Title" aria-label="Добавить проверку @Model.Title">+</a>
+            <a class="btn btn-success btn-sm crown-head-icon-btn" href="@Model.AddUrl" title="Добавить проверку @Model.Title" aria-label="Добавить проверку @Model.Title"><partial name="_CrownPlusIcon" /></a>
         }
         <a class="btn btn-outline-secondary btn-sm" href="/brigade-rating">К рейтингу</a>
         <a class="btn btn-outline-secondary btn-sm crown-head-icon-btn"
@@ -51,13 +54,17 @@
         <a class="btn btn-sm @(Model.Period == "month" ? "btn-primary" : "btn-outline-secondary")" href="@Model.PeriodUrl("month")">Месяц</a>
         <a class="btn btn-sm @(Model.Period == "year" ? "btn-primary" : "btn-outline-secondary")" href="@Model.PeriodUrl("year")">Год</a>
         <a class="btn btn-sm @(Model.Period == "custom" ? "btn-primary" : "btn-outline-secondary")"
-           href="@UiHelpers.BuildUrl($"/brigade-rating/inspections/{Model.Kind}", ("period", "custom"), ("from", Model.From?.ToString("yyyy-MM-dd")), ("to", Model.To?.ToString("yyyy-MM-dd")))">Период</a>
+           href="@UiHelpers.BuildUrl($"/brigade-rating/inspections/{Model.Kind}", ("period", "custom"), ("from", Model.From?.ToString("yyyy-MM-dd")), ("to", Model.To?.ToString("yyyy-MM-dd")), ("brigadeUserId", Model.BrigadeUserId?.ToString()))">Период</a>
     </div>
 
     @if (Model.Period == "month")
     {
         <form method="get" class="list-filters summary-period-picker mb-0">
             <input type="hidden" name="period" value="month" />
+            @if (Model.BrigadeUserId is Guid bid)
+            {
+                <input type="hidden" name="brigadeUserId" value="@bid" />
+            }
             <div class="filter-field filter-field-inline">
                 <label class="form-label" for="insp-month">Месяц</label>
                 <select id="insp-month" class="form-select" name="month" onchange="this.form.requestSubmit()">
@@ -82,6 +89,10 @@
     {
         <form method="get" class="list-filters summary-period-picker mb-0">
             <input type="hidden" name="period" value="year" />
+            @if (Model.BrigadeUserId is Guid bid)
+            {
+                <input type="hidden" name="brigadeUserId" value="@bid" />
+            }
             <div class="filter-field filter-field-inline">
                 <label class="form-label" for="insp-year">Год</label>
                 <select id="insp-year" class="form-select" name="year" onchange="this.form.requestSubmit()">
@@ -97,6 +108,10 @@
     {
         <form method="get" class="list-filters summary-period-picker mb-0">
             <input type="hidden" name="period" value="custom" />
+            @if (Model.BrigadeUserId is Guid bid)
+            {
+                <input type="hidden" name="brigadeUserId" value="@bid" />
+            }
             <div class="filter-field filter-field-inline">
                 <label class="form-label" for="insp-from">С</label>
                 <input id="insp-from" class="form-control" type="date" name="from" value="@Model.From?.ToString("yyyy-MM-dd")" />
@@ -117,7 +132,17 @@
        href="@Model.KindUrl("pdk")">ПДК</a>
     <a class="btn btn-sm @(Model.InspectionKind == BrigadeInspectionKind.Pbiot ? "btn-secondary" : "btn-outline-secondary")"
        href="@Model.KindUrl("pbiot")">ПБиОТ</a>
+    <a class="btn btn-sm @(Model.InspectionKind == BrigadeInspectionKind.Okn ? "btn-secondary" : "btn-outline-secondary")"
+       href="@Model.KindUrl("okn")">ОКН</a>
 </div>
+
+@if (Model.BrigadeUserId is not null)
+{
+    <div class="list-filters mb-3">
+        <span class="text-muted">Бригада: @(string.IsNullOrWhiteSpace(Model.BrigadeFilterName) ? Model.BrigadeUserId.ToString() : Model.BrigadeFilterName)</span>
+        <a class="btn btn-sm btn-outline-secondary" href="@Model.ClearBrigadeUrl">Все бригады</a>
+    </div>
+}
 
 @if (!string.IsNullOrEmpty(Model.Error))
 {
@@ -157,6 +182,20 @@
                     <th>ФИО Проверяющего</th>
                     <th>Дата устранения</th>
                     <th>Ответственный за устранения</th>
+                }
+                else if (Model.InspectionKind == BrigadeInspectionKind.Okn)
+                {
+                    <th>№</th>
+                    <th>Дата</th>
+                    <th>Цех</th>
+                    <th>Бригада №</th>
+                    <th>ФИО Мастера</th>
+                    <th>№ предписания</th>
+                    <th>Нарушения</th>
+                    <th>Должность</th>
+                    <th>ФИО Проверяющего</th>
+                    <th>Дата устранения</th>
+                    <th>Отчет направлен</th>
                 }
                 else
                 {

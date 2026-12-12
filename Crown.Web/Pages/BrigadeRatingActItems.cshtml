@@ -9,15 +9,18 @@
     <h1 class="section-title">Пункты по акту предписания</h1>
     <div class="crown-page-head-actions">
         <a class="btn btn-outline-secondary" asp-page-handler="Export">Экспорт</a>
-        <form method="post" asp-page-handler="Import" enctype="multipart/form-data" class="crown-op-form d-inline">
+        <form method="post" asp-page-handler="Import" enctype="multipart/form-data" class="crown-op-form d-inline" id="act-import-form">
             <input type="file" id="act-import-file" name="ImportFile" class="d-none"
-                   accept=".xlsx,.xls,.csv,.txt,.doc,.docx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain,text/csv"
-                   onchange="this.form.submit()" />
+                   accept=".xlsx,.xls,.csv,.txt,.doc,.docx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain,text/csv" />
             <label for="act-import-file" class="btn btn-outline-primary mb-0" title="xlsx, xls, csv, txt, doc, docx">Импорт</label>
+            <button type="button" class="btn btn-outline-secondary btn-sm" id="act-import-check" hidden>Проверить</button>
+            <button type="submit" class="btn btn-save btn-sm" id="act-import-commit" hidden disabled>Импортировать</button>
         </form>
         <a class="btn btn-outline-secondary" href="/brigade-rating">К рейтингу</a>
     </div>
 </div>
+
+<div id="act-import-analyze" class="form-text mb-2" hidden></div>
 
 @if (!string.IsNullOrEmpty(Model.Error))
 {
@@ -47,7 +50,7 @@
     <input type="hidden" name="p" value="@Model.PageIndex" />
     <div class="filter-field filter-field-inline filter-field-grow">
         <label class="form-label" for="new-act-text">Новый пункт</label>
-        <input id="new-act-text" class="form-control" name="NewText" value="@Model.NewText" placeholder="Текст пункта по акту" required />
+        <input id="new-act-text" class="form-control" name="NewText" value="@Model.NewText" placeholder="Текст пункта по акту" maxlength="500" required />
     </div>
     <button type="submit" class="btn btn-success">Добавить</button>
 </form>
@@ -89,10 +92,15 @@
                             <input type="hidden" name="p" value="@Model.PageIndex" />
                             <input type="hidden" name="EditId" value="@item.Id" />
                             <input type="hidden" name="EditIsActive" value="@(item.IsActive ? "true" : "false")" />
-                            <input class="form-control act-item-text" name="EditText" value="@item.Text" required />
+                            <input class="form-control act-item-text" name="EditText" value="@item.Text" maxlength="500" required />
                         </form>
                     </td>
-                    <td class="text-muted text-center">@(item.UsageCount is > 0 ? item.UsageCount.ToString() : "")</td>
+                    <td class="text-center">
+                        @if (item.UsageCount is > 0)
+                        {
+                            <button type="button" class="btn btn-link btn-sm p-0 act-usage-open" data-id="@item.Id" data-text="@item.Text">@item.UsageCount</button>
+                        }
+                    </td>
                     <td class="text-end text-nowrap">
                         <button type="submit" form="act-save-@item.Id" class="btn btn-outline-secondary btn-sm">Сохранить</button>
                         <form method="post" asp-page-handler="Delete" class="crown-op-form d-inline">
@@ -129,7 +137,7 @@
                         <span class="schedule-card-time">№ @item.SortOrder</span>
                         @if (item.UsageCount is > 0)
                         {
-                            <span class="text-muted small">исп. @item.UsageCount</span>
+                            <button type="button" class="btn btn-link btn-sm p-0 act-usage-open" data-id="@item.Id" data-text="@item.Text">исп. @item.UsageCount</button>
                         }
                     </div>
                     <form method="post" asp-page-handler="Save" id="act-save-m-@item.Id" class="crown-op-form act-item-card-form">
@@ -137,7 +145,7 @@
                         <input type="hidden" name="p" value="@Model.PageIndex" />
                         <input type="hidden" name="EditId" value="@item.Id" />
                         <input type="hidden" name="EditIsActive" value="@(item.IsActive ? "true" : "false")" />
-                        <input class="form-control act-item-text" name="EditText" value="@item.Text" required />
+                        <input class="form-control act-item-text" name="EditText" value="@item.Text" maxlength="500" required />
                     </form>
                     <div class="act-item-card-actions">
                         <button type="submit" form="act-save-m-@item.Id" class="btn btn-outline-secondary btn-sm">Сохранить</button>
@@ -171,7 +179,117 @@
     </nav>
 }
 
+<div class="brigade-remarks-overlay d-none" id="actUsageOverlay" hidden>
+    <div class="brigade-remarks-panel act-usage-panel" role="dialog" aria-modal="true" aria-labelledby="actUsageTitle">
+        <div class="brigade-remarks-panel-head">
+            <h2 class="section-title mb-0" id="actUsageTitle">Где использован пункт</h2>
+            <button type="button" class="btn btn-outline-secondary btn-sm" id="actUsageClose" aria-label="Закрыть">✕</button>
+        </div>
+        <p class="text-muted mb-2" id="actUsageMeta"></p>
+        <div class="crown-table-wrap">
+            <table class="table crown-table mb-0">
+                <thead>
+                <tr>
+                    <th>Дата</th>
+                    <th>Запись</th>
+                    <th>Бригада</th>
+                    <th>Комментарий</th>
+                    <th>Устр.</th>
+                </tr>
+                </thead>
+                <tbody id="actUsageBody"></tbody>
+            </table>
+        </div>
+        <p class="text-danger d-none mb-0" id="actUsageError"></p>
+    </div>
+</div>
+
 @section Scripts {
+<script>
+(() => {
+    const overlay = document.getElementById('actUsageOverlay');
+    const body = document.getElementById('actUsageBody');
+    const meta = document.getElementById('actUsageMeta');
+    const err = document.getElementById('actUsageError');
+    if (!overlay || !body || !meta || !err) return;
+
+    function close() {
+        overlay.classList.add('d-none');
+        overlay.hidden = true;
+    }
+    function open() {
+        overlay.classList.remove('d-none');
+        overlay.hidden = false;
+    }
+    document.getElementById('actUsageClose')?.addEventListener('click', close);
+    overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !overlay.hidden) close(); });
+
+    function fmtDate(d) {
+        const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d || '');
+        return m ? `${m[3]}.${m[2]}.${m[1]}` : (d || '');
+    }
+    function href(row) {
+        if (row.source === 'inspection') {
+            return `/brigade-rating/stoppage?inspectionId=${encodeURIComponent(row.recordId)}`;
+        }
+        return `/brigade-rating/stoppage/${encodeURIComponent(row.recordId)}`;
+    }
+    function cell(text) {
+        const td = document.createElement('td');
+        td.textContent = text || '';
+        return td;
+    }
+
+    document.querySelectorAll('.act-usage-open').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+            meta.textContent = btn.getAttribute('data-text') || '';
+            body.replaceChildren();
+            err.classList.add('d-none');
+            err.textContent = '';
+            open();
+            try {
+                const r = await fetch('/brigade-rating/act-items?handler=Usages&id=' + encodeURIComponent(btn.getAttribute('data-id') || ''), {
+                    credentials: 'same-origin'
+                });
+                const data = await r.json();
+                if (!r.ok) {
+                    err.textContent = (data && data.message) || 'Не удалось загрузить.';
+                    err.classList.remove('d-none');
+                    return;
+                }
+                if (!Array.isArray(data) || data.length === 0) {
+                    const tr = document.createElement('tr');
+                    const td = document.createElement('td');
+                    td.colSpan = 5;
+                    td.className = 'text-muted';
+                    td.textContent = 'Записей нет.';
+                    tr.appendChild(td);
+                    body.appendChild(tr);
+                    return;
+                }
+                for (const row of data) {
+                    const tr = document.createElement('tr');
+                    tr.appendChild(cell(fmtDate(row.reportDate)));
+                    const kindTd = document.createElement('td');
+                    const a = document.createElement('a');
+                    a.href = href(row);
+                    a.textContent = row.sequenceNo ? `${row.kind} №${row.sequenceNo}` : row.kind;
+                    kindTd.appendChild(a);
+                    tr.appendChild(kindTd);
+                    tr.appendChild(cell(row.brigade));
+                    tr.appendChild(cell(row.comment));
+                    tr.appendChild(cell(row.isResolved === true ? 'да' : row.isResolved === false ? 'нет' : '—'));
+                    body.appendChild(tr);
+                }
+            } catch {
+                err.textContent = 'Сеть/сервер недоступны.';
+                err.classList.remove('d-none');
+            }
+        });
+    });
+})();
+</script>
 <script>
 (() => {
     const form = document.querySelector('form.list-filters[method="get"]');
@@ -181,6 +299,62 @@
     input.addEventListener('input', () => {
         clearTimeout(t);
         t = setTimeout(() => form.requestSubmit(), 350);
+    });
+})();
+(() => {
+    const fileInput = document.getElementById('act-import-file');
+    const checkBtn = document.getElementById('act-import-check');
+    const commitBtn = document.getElementById('act-import-commit');
+    const box = document.getElementById('act-import-analyze');
+    const form = document.getElementById('act-import-form');
+    if (!fileInput || !checkBtn || !commitBtn || !box || !form) return;
+    let analyzedOk = false;
+    fileInput.addEventListener('change', function () {
+        analyzedOk = false;
+        commitBtn.disabled = true;
+        const hasFile = fileInput.files && fileInput.files[0];
+        checkBtn.hidden = !hasFile;
+        commitBtn.hidden = !hasFile;
+        box.hidden = true;
+        box.textContent = hasFile ? 'Нажмите «Проверить» до импорта. Создано — новые строки, пропущено — уже есть в справочнике.' : '';
+        if (hasFile) box.hidden = false;
+    });
+    checkBtn.addEventListener('click', function () {
+        const f = fileInput.files && fileInput.files[0];
+        if (!f) { box.hidden = false; box.textContent = 'Выберите файл.'; return; }
+        box.hidden = false;
+        box.textContent = 'Проверяю…';
+        const fd = new FormData();
+        fd.append('file', f);
+        fd.append('__RequestVerificationToken', form.querySelector('input[name="__RequestVerificationToken"]')?.value || '');
+        fetch('/brigade-rating/act-items?handler=ImportAnalyze', {
+            method: 'POST',
+            body: fd,
+            credentials: 'same-origin'
+        }).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+            .then(function (res) {
+                if (!res.ok) {
+                    analyzedOk = false;
+                    commitBtn.disabled = true;
+                    box.textContent = (res.j && (res.j.message || res.j.error)) || 'Ошибка проверки.';
+                    return;
+                }
+                const would = res.j.wouldImport || 0;
+                box.textContent = 'Проверка (без записи): распознано ' + (res.j.parsed || 0)
+                    + ', будет добавлено ' + would
+                    + ', пропущено дублей ' + (res.j.skippedDuplicates || 0) + '.';
+                analyzedOk = would > 0;
+                commitBtn.disabled = !analyzedOk;
+                if (!analyzedOk) box.textContent += ' Нечего импортировать.';
+            })
+            .catch(function () { box.textContent = 'Сеть/сервер недоступны.'; });
+    });
+    form.addEventListener('submit', function (e) {
+        if (!analyzedOk) {
+            e.preventDefault();
+            box.hidden = false;
+            box.textContent = 'Сначала нажмите «Проверить».';
+        }
     });
 })();
 </script>

@@ -165,6 +165,39 @@ public sealed class BrigadeRatingWorkItemsModel(CrownApiClient api) : PageModel
         return RedirectToPage(ListRoute());
     }
 
+    public async Task<IActionResult> OnPostImportAnalyzeAsync(IFormFile? file)
+    {
+        if (!CanOperate)
+        {
+            return Forbid();
+        }
+
+        if (file is null || file.Length == 0)
+        {
+            return new JsonResult(new { error = "file_required", message = "Выберите файл." }) { StatusCode = 400 };
+        }
+
+        var result = await api.UploadFileAsync<CatalogLinesImportAnalyzeResult>(
+            "api/brigade-rating/work-items/import/analyze",
+            file,
+            "file",
+            HttpContext.RequestAborted);
+        if (result.IsUnauthorized)
+        {
+            return Challenge();
+        }
+
+        if (!result.Ok || result.Data is null)
+        {
+            return new JsonResult(new { error = "analyze_failed", message = result.Error ?? "Ошибка проверки." })
+            {
+                StatusCode = 400
+            };
+        }
+
+        return new JsonResult(result.Data, CrownApiClient.JsonOptions);
+    }
+
     public async Task<IActionResult> OnPostImportAsync()
     {
         if (!CanOperate)

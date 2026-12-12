@@ -89,6 +89,27 @@ public sealed class SupervisorSummaryController(
         }
     }
 
+    [HttpPost("import/analyze")]
+    [RequestSizeLimit(8 * 1024 * 1024)]
+    public async Task<ActionResult<SupervisorSummaryImportAnalyzeResponse>> AnalyzeImport(
+        [FromBody] SupervisorSummaryImportCommitRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (!await CanOperateAsync())
+        {
+            return Forbid();
+        }
+
+        try
+        {
+            return Ok(await importService.AnalyzeAsync(request, cancellationToken));
+        }
+        catch (SpreadsheetImportException ex)
+        {
+            return BadRequest(ApiErrors.FromCode(ex.Code));
+        }
+    }
+
     [HttpPost("import/commit")]
     [RequestSizeLimit(8 * 1024 * 1024)]
     public async Task<ActionResult<SpreadsheetImportCommitResponse>> CommitImport(

@@ -79,6 +79,11 @@ public static class CatalogTextLookup
         CancellationToken cancellationToken)
     {
         var trimmed = text.Trim();
+        if (trimmed.Length > 500)
+        {
+            throw new StringLengthException("Поле «Текст» длиннее 500 символов.");
+        }
+
         var key = NormKey(trimmed);
         var index = await LoadActIndexAsync(db, cancellationToken);
         if (index.ByKey.TryGetValue(key, out var lite))
@@ -143,6 +148,11 @@ public static class CatalogTextLookup
         CancellationToken cancellationToken)
     {
         var trimmed = text.Trim();
+        if (trimmed.Length > 500)
+        {
+            throw new StringLengthException("Поле «Текст» длиннее 500 символов.");
+        }
+
         var key = NormKey(trimmed);
         var index = await LoadWorkIndexAsync(db, cancellationToken);
         if (index.ByKey.TryGetValue(key, out var lite))

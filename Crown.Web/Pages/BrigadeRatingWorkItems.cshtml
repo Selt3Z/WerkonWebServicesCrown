@@ -9,15 +9,18 @@
     <h1 class="section-title">Выполняемые работы</h1>
     <div class="crown-page-head-actions">
         <a class="btn btn-outline-secondary" asp-page-handler="Export">Экспорт</a>
-        <form method="post" asp-page-handler="Import" enctype="multipart/form-data" class="crown-op-form d-inline">
+        <form method="post" asp-page-handler="Import" enctype="multipart/form-data" class="crown-op-form d-inline" id="work-import-form">
             <input type="file" id="work-import-file" name="ImportFile" class="d-none"
-                   accept=".xlsx,.xls,.csv,.txt,.doc,.docx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain,text/csv"
-                   onchange="this.form.submit()" />
+                   accept=".xlsx,.xls,.csv,.txt,.doc,.docx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain,text/csv" />
             <label for="work-import-file" class="btn btn-outline-primary mb-0" title="xlsx, xls, csv, txt, doc, docx">Импорт</label>
+            <button type="button" class="btn btn-outline-secondary btn-sm" id="work-import-check" hidden>Проверить</button>
+            <button type="submit" class="btn btn-save btn-sm" id="work-import-commit" hidden disabled>Импортировать</button>
         </form>
         <a class="btn btn-outline-secondary" href="/brigade-rating">К рейтингу</a>
     </div>
 </div>
+
+<div id="work-import-analyze" class="form-text mb-2" hidden></div>
 
 @if (!string.IsNullOrEmpty(Model.Error))
 {
@@ -47,7 +50,7 @@
     <input type="hidden" name="p" value="@Model.PageIndex" />
     <div class="filter-field filter-field-inline filter-field-grow">
         <label class="form-label" for="new-work-text">Новая работа</label>
-        <input id="new-work-text" class="form-control" name="NewText" value="@Model.NewText" placeholder="Название работы" required />
+        <input id="new-work-text" class="form-control" name="NewText" value="@Model.NewText" placeholder="Название работы" maxlength="500" required />
     </div>
     <button type="submit" class="btn btn-success">Добавить</button>
 </form>
@@ -88,7 +91,7 @@
                             <input type="hidden" name="p" value="@Model.PageIndex" />
                             <input type="hidden" name="EditId" value="@item.Id" />
                             <input type="hidden" name="EditIsActive" value="@(item.IsActive ? "true" : "false")" />
-                            <input class="form-control act-item-text" name="EditText" value="@item.Text" required />
+                            <input class="form-control act-item-text" name="EditText" value="@item.Text" maxlength="500" required />
                         </form>
                     </td>
                     <td class="text-end text-nowrap">
@@ -131,7 +134,7 @@
                         <input type="hidden" name="p" value="@Model.PageIndex" />
                         <input type="hidden" name="EditId" value="@item.Id" />
                         <input type="hidden" name="EditIsActive" value="@(item.IsActive ? "true" : "false")" />
-                        <input class="form-control act-item-text" name="EditText" value="@item.Text" required />
+                        <input class="form-control act-item-text" name="EditText" value="@item.Text" maxlength="500" required />
                     </form>
                     <div class="act-item-card-actions">
                         <button type="submit" form="work-save-m-@item.Id" class="btn btn-outline-secondary btn-sm">Сохранить</button>
@@ -175,6 +178,61 @@
     input.addEventListener('input', () => {
         clearTimeout(t);
         t = setTimeout(() => form.requestSubmit(), 350);
+    });
+})();
+(() => {
+    const fileInput = document.getElementById('work-import-file');
+    const checkBtn = document.getElementById('work-import-check');
+    const commitBtn = document.getElementById('work-import-commit');
+    const box = document.getElementById('work-import-analyze');
+    const form = document.getElementById('work-import-form');
+    if (!fileInput || !checkBtn || !commitBtn || !box || !form) return;
+    let analyzedOk = false;
+    fileInput.addEventListener('change', function () {
+        analyzedOk = false;
+        commitBtn.disabled = true;
+        const hasFile = fileInput.files && fileInput.files[0];
+        checkBtn.hidden = !hasFile;
+        commitBtn.hidden = !hasFile;
+        box.hidden = !hasFile;
+        box.textContent = hasFile ? 'Нажмите «Проверить» до импорта. Создано — новые строки, пропущено — уже есть в справочнике.' : '';
+    });
+    checkBtn.addEventListener('click', function () {
+        const f = fileInput.files && fileInput.files[0];
+        if (!f) { box.hidden = false; box.textContent = 'Выберите файл.'; return; }
+        box.hidden = false;
+        box.textContent = 'Проверяю…';
+        const fd = new FormData();
+        fd.append('file', f);
+        fd.append('__RequestVerificationToken', form.querySelector('input[name="__RequestVerificationToken"]')?.value || '');
+        fetch('/brigade-rating/work-items?handler=ImportAnalyze', {
+            method: 'POST',
+            body: fd,
+            credentials: 'same-origin'
+        }).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+            .then(function (res) {
+                if (!res.ok) {
+                    analyzedOk = false;
+                    commitBtn.disabled = true;
+                    box.textContent = (res.j && (res.j.message || res.j.error)) || 'Ошибка проверки.';
+                    return;
+                }
+                const would = res.j.wouldImport || 0;
+                box.textContent = 'Проверка (без записи): распознано ' + (res.j.parsed || 0)
+                    + ', будет добавлено ' + would
+                    + ', пропущено дублей ' + (res.j.skippedDuplicates || 0) + '.';
+                analyzedOk = would > 0;
+                commitBtn.disabled = !analyzedOk;
+                if (!analyzedOk) box.textContent += ' Нечего импортировать.';
+            })
+            .catch(function () { box.textContent = 'Сеть/сервер недоступны.'; });
+    });
+    form.addEventListener('submit', function (e) {
+        if (!analyzedOk) {
+            e.preventDefault();
+            box.hidden = false;
+            box.textContent = 'Сначала нажмите «Проверить».';
+        }
     });
 })();
 </script>

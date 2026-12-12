@@ -64,6 +64,8 @@ public sealed class BrigadeInspectionImportService(
         var fixDateCol = SpreadsheetImportFileHelper.ToExcelColumn(request.FixDateColumn, lastColumn);
         var fixReportCol = SpreadsheetImportFileHelper.ToExcelColumn(request.FixReportColumn, lastColumn);
         var fixResponsibleCol = SpreadsheetImportFileHelper.ToExcelColumn(request.FixResponsibleColumn, lastColumn);
+        var prescriptionCol = SpreadsheetImportFileHelper.ToExcelColumn(request.PrescriptionNumberColumn, lastColumn);
+        var reportSentCol = SpreadsheetImportFileHelper.ToExcelColumn(request.ReportSentColumn, lastColumn);
 
         int[] required = supervisingProfile
             ? [dateCol, brigadeCol, outcomeCol!.Value, remarksCol, checkerCol]
@@ -83,6 +85,8 @@ public sealed class BrigadeInspectionImportService(
         var actIndex = await CatalogTextLookup.LoadActIndexAsync(db, cancellationToken);
         var existingKeys = await LoadExistingKeysAsync(kind, cancellationToken);
         var seenInFile = new HashSet<string>(StringComparer.Ordinal);
+        // ОКН: строки одного предписания (дата + бригада + № + проверяющий) — одна проверка с несколькими нарушениями.
+        var oknGroups = new Dictionary<string, BrigadeInspection>(StringComparer.Ordinal);
 
         var nextSeq = await db.BrigadeInspections.AsNoTracking()
             .Where(x => x.Kind == kind)
@@ -170,13 +174,25 @@ public sealed class BrigadeInspectionImportService(
                 continue;
             }
 
-            var dedupeKey = BuildDedupeKey(
-                kind,
-                brigade.Id,
-                reportDate.Value,
-                masterName,
-                checkerName,
-                outcome);
+            var prescriptionNumber = kind == BrigadeInspectionKind.Okn && prescriptionCol is int pCol
+                ? NullIfEmpty(SpreadsheetImportFileHelper.ReadCell(sheet, row, pCol))
+                : null;
+            var dedupeKey = kind == BrigadeInspectionKind.Okn
+                ? BuildOknGroupKey(brigade.Id, reportDate.Value, prescriptionNumber, checkerName, masterName, row)
+                : BuildDedupeKey(
+                    kind,
+                    brigade.Id,
+                    reportDate.Value,
+                    masterName,
+                    checkerName,
+                    outcome);
+            if (kind == BrigadeInspectionKind.Okn && oknGroups.TryGetValue(dedupeKey, out var grouped))
+            {
+                // Повторная строка того же предписания дописывает нарушения, отдельную проверку не создаёт.
+                AppendRemarks(grouped, remarkLines, actIndex);
+                continue;
+            }
+
             if (!seenInFile.Add(dedupeKey) || existingKeys.Contains(dedupeKey))
             {
                 AddError(response, row, RowErrorDuplicate);
@@ -246,6 +262,25 @@ public sealed class BrigadeInspectionImportService(
                 }
             }
 
+            DateOnly? reportSentDate = null;
+            if (kind == BrigadeInspectionKind.Okn && reportSentCol is int rsCol)
+            {
+                if (SpreadsheetImportFileHelper.TryReadDateOnlyCell(sheet.Cell(row, rsCol), out var sent) && sent is not null)
+                {
+                    reportSentDate = sent;
+                }
+                else
+                {
+                    var sentRaw = SpreadsheetImportFileHelper.ReadCell(sheet, row, rsCol).Trim();
+                    if (sentRaw.Length > 0
+                        && SpreadsheetImportFileHelper.TryParseDateOnly(sentRaw, out var parsedSent)
+                        && parsedSent is not null)
+                    {
+                        reportSentDate = parsedSent;
+                    }
+                }
+            }
+
             var entity = new BrigadeInspection
             {
                 Id = Guid.NewGuid(),
@@ -256,7 +291,7 @@ public sealed class BrigadeInspectionImportService(
                 BrigadeUserId = brigade.Id,
                 BrigadeNumberSnapshot = (brigade.BrigadeNumber ?? string.Empty).Trim(),
                 MasterName = masterName,
-                Well = well,
+                Well = kind == BrigadeInspectionKind.Okn ? null : well,
                 CheckerName = checkerName,
                 CheckerPosition = checkerPos,
                 Outcome = outcome,
@@ -268,32 +303,15 @@ public sealed class BrigadeInspectionImportService(
                 FixReportText = fixReport,
                 FixResponsibleText = fixResponsibleText,
                 FixResponsibleName = fixResponsibleName,
+                PrescriptionNumber = prescriptionNumber,
+                ReportSentDate = reportSentDate,
                 CreatedAt = now
             };
 
-            var sort = 0;
-            foreach (var (text, comment) in remarkLines)
+            AppendRemarks(entity, remarkLines, actIndex);
+            if (kind == BrigadeInspectionKind.Okn)
             {
-                Guid? actId = null;
-                var isManual = true;
-                var snapshot = text.Trim();
-                if (actIndex.ByKey.TryGetValue(CatalogTextLookup.NormKey(text), out var actLite))
-                {
-                    actId = actLite.Id;
-                    snapshot = actLite.Text.Trim();
-                    isManual = false;
-                }
-
-                entity.Remarks.Add(new BrigadeInspectionRemark
-                {
-                    Id = Guid.NewGuid(),
-                    InspectionId = entity.Id,
-                    ActItemId = actId,
-                    Text = snapshot,
-                    Comment = NullIfEmpty(comment),
-                    IsManual = isManual,
-                    SortOrder = sort++
-                });
+                oknGroups[dedupeKey] = entity;
             }
 
             db.BrigadeInspections.Add(entity);
@@ -315,10 +333,223 @@ public sealed class BrigadeInspectionImportService(
         return response;
     }
 
+    /// <summary>Сухой прогон: те же проверки, что у импорта, без записи.</summary>
+    public async Task<SpreadsheetImportAnalyzeResponse> AnalyzeAsync(
+        SpreadsheetImportCommitRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        if (!TryParseKind(request.InspectionKind, out var kind))
+        {
+            throw new SpreadsheetImportException(ApiErrorCodes.SpreadsheetImportMappingRequired);
+        }
+
+        var supervisingProfile = kind is BrigadeInspectionKind.Supervising or BrigadeInspectionKind.Ppk;
+        var data = SpreadsheetImportFileHelper.DecodeBase64(request.FileBase64);
+        SpreadsheetImportFileHelper.ValidateFile(data, fileName: null);
+
+        var response = new SpreadsheetImportAnalyzeResponse();
+        using var workbook = SpreadsheetImportFileHelper.OpenWorkbook(data);
+        var sheet = workbook.Worksheets.First();
+        var (lastRow, lastColumn) = SpreadsheetImportFileHelper.GetUsedBounds(sheet);
+
+        var dateCol = SpreadsheetImportFileHelper.RequireExcelColumn(request.ReportDateColumn, lastColumn);
+        var brigadeCol = SpreadsheetImportFileHelper.RequireExcelColumn(request.BrigadeColumn, lastColumn);
+        var masterCol = SpreadsheetImportFileHelper.ToExcelColumn(request.MasterColumn, lastColumn);
+        var outcomeCol = supervisingProfile
+            ? SpreadsheetImportFileHelper.RequireExcelColumn(request.OutcomeColumn, lastColumn)
+            : SpreadsheetImportFileHelper.ToExcelColumn(request.OutcomeColumn, lastColumn);
+        var remarksCol = SpreadsheetImportFileHelper.RequireExcelColumn(request.RemarksColumn, lastColumn);
+        var checkerCol = SpreadsheetImportFileHelper.RequireExcelColumn(request.CheckerColumn, lastColumn);
+        var prescriptionCol = SpreadsheetImportFileHelper.ToExcelColumn(request.PrescriptionNumberColumn, lastColumn);
+
+        int[] required = supervisingProfile
+            ? [dateCol, brigadeCol, outcomeCol!.Value, remarksCol, checkerCol]
+            : [dateCol, brigadeCol, remarksCol, checkerCol];
+        if (required.Distinct().Count() != required.Length)
+        {
+            throw new SpreadsheetImportException(ApiErrorCodes.SpreadsheetImportMappingRequired);
+        }
+
+        if (masterCol is int mc && required.Contains(mc))
+        {
+            throw new SpreadsheetImportException(ApiErrorCodes.SpreadsheetImportMappingRequired);
+        }
+
+        var brigadeIndex = await stoppageImport.LoadBrigadeIndexAsync(cancellationToken);
+        var existingKeys = await LoadExistingKeysAsync(kind, cancellationToken);
+        var seenInFile = new HashSet<string>(StringComparer.Ordinal);
+        var oknGroups = new HashSet<string>(StringComparer.Ordinal);
+        var missingSeen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        for (var row = 2; row <= lastRow; row++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var blankCols = supervisingProfile
+                ? new[] { dateCol, brigadeCol, outcomeCol!.Value, remarksCol, checkerCol }
+                : new[] { dateCol, brigadeCol, remarksCol, checkerCol };
+            if (IsRowBlank(sheet, row, blankCols))
+            {
+                continue;
+            }
+
+            response.TotalRows++;
+
+            DateOnly? reportDate = null;
+            if (!SpreadsheetImportFileHelper.TryReadDateOnlyCell(sheet.Cell(row, dateCol), out reportDate)
+                || reportDate is null)
+            {
+                var dateRaw = SpreadsheetImportFileHelper.ReadCell(sheet, row, dateCol);
+                if (string.IsNullOrWhiteSpace(dateRaw))
+                {
+                    AddAnalyzeError(response, row, RowErrorDateRequired);
+                    continue;
+                }
+
+                if (!SpreadsheetImportFileHelper.TryParseDateOnly(dateRaw, out reportDate) || reportDate is null)
+                {
+                    AddAnalyzeError(response, row, RowErrorDateInvalid, dateRaw.Trim());
+                    continue;
+                }
+            }
+
+            var brigadeRaw = SpreadsheetImportFileHelper.ReadCell(sheet, row, brigadeCol);
+            if (string.IsNullOrWhiteSpace(brigadeRaw))
+            {
+                AddAnalyzeError(response, row, RowErrorBrigadeRequired);
+                continue;
+            }
+
+            if (!BrigadeStoppageImportService.TryResolveBrigade(brigadeIndex, brigadeRaw, out var brigade))
+            {
+                var detail = brigadeRaw.Trim();
+                AddAnalyzeError(response, row, RowErrorBrigadeUnknown, detail);
+                if (missingSeen.Add(detail) && response.MissingBrigades.Count < 100)
+                {
+                    response.MissingBrigades.Add(detail);
+                }
+
+                continue;
+            }
+
+            var masterName = masterCol is int mCol
+                ? SpreadsheetImportFileHelper.ReadCell(sheet, row, mCol).Trim()
+                : string.Empty;
+
+            var checkerName = SpreadsheetImportFileHelper.ReadCell(sheet, row, checkerCol).Trim();
+            if (checkerName.Length == 0)
+            {
+                AddAnalyzeError(response, row, RowErrorCheckerRequired);
+                continue;
+            }
+
+            BrigadeInspectionOutcome? outcome = null;
+            if (supervisingProfile)
+            {
+                var outcomeRaw = SpreadsheetImportFileHelper.ReadCell(sheet, row, outcomeCol!.Value);
+                if (string.IsNullOrWhiteSpace(outcomeRaw))
+                {
+                    AddAnalyzeError(response, row, RowErrorOutcomeRequired);
+                    continue;
+                }
+
+                if (!TryParseOutcome(outcomeRaw, out var parsedOutcome))
+                {
+                    AddAnalyzeError(response, row, RowErrorOutcomeInvalid, outcomeRaw.Trim());
+                    continue;
+                }
+
+                outcome = parsedOutcome;
+            }
+
+            var remarkRaw = ReadRemarkCell(sheet, row, remarksCol);
+            var remarkLines = BrigadeStoppageImportService.ParseRemarkLines(remarkRaw);
+            if (remarkLines.Count == 0)
+            {
+                AddAnalyzeError(response, row, RowErrorRemarksRequired);
+                continue;
+            }
+
+            var prescriptionNumber = kind == BrigadeInspectionKind.Okn && prescriptionCol is int pCol
+                ? NullIfEmpty(SpreadsheetImportFileHelper.ReadCell(sheet, row, pCol))
+                : null;
+            var dedupeKey = kind == BrigadeInspectionKind.Okn
+                ? BuildOknGroupKey(brigade.Id, reportDate.Value, prescriptionNumber, checkerName, masterName, row)
+                : BuildDedupeKey(kind, brigade.Id, reportDate.Value, masterName, checkerName, outcome);
+
+            if (kind == BrigadeInspectionKind.Okn && oknGroups.Contains(dedupeKey))
+            {
+                response.MergedRows++;
+                continue;
+            }
+
+            if (!seenInFile.Add(dedupeKey) || existingKeys.Contains(dedupeKey))
+            {
+                AddAnalyzeError(response, row, RowErrorDuplicate);
+                response.Skipped++;
+                response.Duplicates++;
+                continue;
+            }
+
+            existingKeys.Add(dedupeKey);
+            if (kind == BrigadeInspectionKind.Okn)
+            {
+                oknGroups.Add(dedupeKey);
+            }
+
+            response.OkRows++;
+        }
+
+        return response;
+    }
+
+    private static void AddAnalyzeError(
+        SpreadsheetImportAnalyzeResponse response,
+        int row,
+        string code,
+        string? detail = null)
+    {
+        response.Errors++;
+        if (response.SampleErrors.Count < SpreadsheetImportFileHelper.MaxErrorRowsReturned)
+        {
+            response.SampleErrors.Add(new SpreadsheetImportRowError
+            {
+                RowNumber = row,
+                Code = code,
+                Detail = detail
+            });
+        }
+    }
+
     private async Task<HashSet<string>> LoadExistingKeysAsync(
         BrigadeInspectionKind kind,
         CancellationToken cancellationToken)
     {
+        if (kind == BrigadeInspectionKind.Okn)
+        {
+            var oknRows = await db.BrigadeInspections.AsNoTracking()
+                .Where(x => x.Kind == kind)
+                .Select(x => new
+                {
+                    x.BrigadeUserId,
+                    x.ReportDate,
+                    x.PrescriptionNumber,
+                    x.CheckerName,
+                    x.MasterName,
+                    x.SequenceNo
+                })
+                .ToListAsync(cancellationToken);
+
+            return oknRows
+                .Select(x => BuildOknGroupKey(
+                    x.BrigadeUserId,
+                    x.ReportDate,
+                    x.PrescriptionNumber,
+                    x.CheckerName,
+                    x.MasterName,
+                    x.SequenceNo))
+                .ToHashSet(StringComparer.Ordinal);
+        }
+
         var rows = await db.BrigadeInspections.AsNoTracking()
             .Where(x => x.Kind == kind)
             .Select(x => new
@@ -334,6 +565,67 @@ public sealed class BrigadeInspectionImportService(
         return rows
             .Select(x => BuildDedupeKey(kind, x.BrigadeUserId, x.ReportDate, x.MasterName, x.CheckerName, x.Outcome))
             .ToHashSet(StringComparer.Ordinal);
+    }
+
+    /// <summary>Ключ группировки ОКН. Без № предписания строка не склеивается с другими.</summary>
+    private static string BuildOknGroupKey(
+        Guid brigadeUserId,
+        DateOnly reportDate,
+        string? prescriptionNumber,
+        string checkerName,
+        string masterName,
+        int rowOrSeq)
+    {
+        var prescription = CatalogTextLookup.NormKey(prescriptionNumber);
+        if (prescription.Length == 0)
+        {
+            return string.Join('|',
+                "okn",
+                brigadeUserId.ToString("N"),
+                reportDate.ToString("yyyy-MM-dd"),
+                CatalogTextLookup.NormKey(masterName),
+                CatalogTextLookup.NormKey(checkerName),
+                "row",
+                rowOrSeq.ToString());
+        }
+
+        return string.Join('|',
+            "okn",
+            brigadeUserId.ToString("N"),
+            reportDate.ToString("yyyy-MM-dd"),
+            prescription,
+            CatalogTextLookup.NormKey(checkerName));
+    }
+
+    private static void AppendRemarks(
+        BrigadeInspection entity,
+        List<(string Text, string Comment)> remarkLines,
+        CatalogTextLookup.ActCatalogIndex actIndex)
+    {
+        var sort = entity.Remarks.Count;
+        foreach (var (text, comment) in remarkLines)
+        {
+            Guid? actId = null;
+            var isManual = true;
+            var snapshot = text.Trim();
+            if (actIndex.ByKey.TryGetValue(CatalogTextLookup.NormKey(text), out var actLite))
+            {
+                actId = actLite.Id;
+                snapshot = actLite.Text.Trim();
+                isManual = false;
+            }
+
+            entity.Remarks.Add(new BrigadeInspectionRemark
+            {
+                Id = Guid.NewGuid(),
+                InspectionId = entity.Id,
+                ActItemId = actId,
+                Text = snapshot,
+                Comment = NullIfEmpty(comment),
+                IsManual = isManual,
+                SortOrder = sort++
+            });
+        }
     }
 
     private static string BuildDedupeKey(

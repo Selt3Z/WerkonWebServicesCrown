@@ -30,6 +30,7 @@ public sealed class BrigadeRatingInspectionsModel : PageModel
     {
         BrigadeInspectionKind.Pdk => "/brigade-rating/inspections/pdk",
         BrigadeInspectionKind.Pbiot => "/brigade-rating/inspections/pbiot",
+        BrigadeInspectionKind.Okn => "/brigade-rating/inspections/okn",
         BrigadeInspectionKind.Ppk => "/brigade-rating/ppk",
         _ => "/brigade-rating/inspections/supervising"
     };
@@ -38,6 +39,7 @@ public sealed class BrigadeRatingInspectionsModel : PageModel
     {
         BrigadeInspectionKind.Pdk => "ПДК",
         BrigadeInspectionKind.Pbiot => "ПБиОТ",
+        BrigadeInspectionKind.Okn => "ОКН",
         BrigadeInspectionKind.Ppk => "ППК",
         _ => "Супервайзинг"
     };

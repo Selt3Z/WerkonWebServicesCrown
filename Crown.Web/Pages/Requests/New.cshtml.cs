@@ -47,6 +47,9 @@ public sealed class NewModel(CrownApiClient api, AppTime time) : PageModel
     /// <summary>Подсказка по окнам подачи для бригады (из настроек).</summary>
     public string? BrigadeWindowHint { get; private set; }
 
+    /// <summary>Текущий лимит одного вложения, МБ.</summary>
+    public int MaxAttachmentFileMb { get; private set; } = 100;
+
     /// <summary>min для datetime-local — не раньше текущего момента.</summary>
     public string DueAtMin => time.ToInput(time.Now);
 
@@ -249,6 +252,15 @@ public sealed class NewModel(CrownApiClient api, AppTime time) : PageModel
             return Page();
         }
 
+        var maxMb = await AttachmentLimitUi.LoadMbAsync(api, HttpContext.RequestAborted);
+        MaxAttachmentFileMb = maxMb;
+        var tooLarge = Files.FirstOrDefault(f => f.Length > AttachmentLimitUi.ToBytes(maxMb));
+        if (tooLarge is not null)
+        {
+            Error = AttachmentLimitUi.TooLargeMessage(maxMb, tooLarge.FileName);
+            return Page();
+        }
+
         var created = await api.PostAsync<ServiceRequestDetail>(
             "api/requests",
             new CreateServiceRequestRequest
@@ -308,6 +320,8 @@ public sealed class NewModel(CrownApiClient api, AppTime time) : PageModel
 
     private async Task<IActionResult?> LoadLookupsAsync()
     {
+        MaxAttachmentFileMb = await AttachmentLimitUi.LoadMbAsync(api, HttpContext.RequestAborted);
+
         var assignees = await api.GetAsync<List<RequestAssignee>>("api/requests/assignees", HttpContext.RequestAborted);
         if (assignees.IsUnauthorized)
         {

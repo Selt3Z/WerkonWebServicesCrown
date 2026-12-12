@@ -179,8 +179,10 @@
 
     <div class="mb-3">
         <label class="form-label" for="Files">Вложения</label>
-        <input class="form-control" type="file" id="Files" name="Files" multiple />
-        <div class="form-text">Файлы до 20 МБ каждый. Можно добавить позже на странице заявки.</div>
+        <input class="form-control" type="file" id="Files" name="Files" multiple
+               data-max-mb="@Model.MaxAttachmentFileMb"
+               data-max-bytes="@(Model.MaxAttachmentFileMb * 1024L * 1024L)" />
+        <div class="form-text">Максимальный размер каждого файла: @Model.MaxAttachmentFileMb МБ. Можно добавить позже на странице заявки.</div>
     </div>
 
     <div class="crown-form-actions">

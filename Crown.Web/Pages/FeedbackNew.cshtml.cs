@@ -25,7 +25,10 @@ public sealed class FeedbackNewModel(CrownApiClient api) : PageModel
 
     public string? Error { get; private set; }
 
-    public IActionResult OnGet()
+    /// <summary>Текущий лимит одного вложения, МБ.</summary>
+    public int MaxAttachmentFileMb { get; private set; } = 100;
+
+    public async Task<IActionResult> OnGetAsync()
     {
         if (User.IsInRole(AppRoles.Administrator))
         {
@@ -33,6 +36,7 @@ public sealed class FeedbackNewModel(CrownApiClient api) : PageModel
         }
 
         AvailableSections = BuildSections();
+        MaxAttachmentFileMb = await AttachmentLimitUi.LoadMbAsync(api, HttpContext.RequestAborted);
         return Page();
     }
 
@@ -44,10 +48,18 @@ public sealed class FeedbackNewModel(CrownApiClient api) : PageModel
         }
 
         AvailableSections = BuildSections();
+        MaxAttachmentFileMb = await AttachmentLimitUi.LoadMbAsync(api, HttpContext.RequestAborted);
         var body = (Body ?? string.Empty).Trim();
         if (body.Length == 0)
         {
             Error = "Укажите текст сообщения.";
+            return Page();
+        }
+
+        var tooLarge = Files.FirstOrDefault(f => f is { Length: > 0 } && f.Length > AttachmentLimitUi.ToBytes(MaxAttachmentFileMb));
+        if (tooLarge is not null)
+        {
+            Error = AttachmentLimitUi.TooLargeMessage(MaxAttachmentFileMb, tooLarge.FileName);
             return Page();
         }
 

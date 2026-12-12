@@ -94,9 +94,12 @@
                 <input type="hidden" name="FolderId" value="@Model.FolderId" />
                 <label class="form-label" for="doc-file">Загрузить файл</label>
                 <div class="d-flex gap-2 flex-nowrap align-items-center">
-                    <input id="doc-file" class="form-control" type="file" name="UploadFile" required />
+                    <input id="doc-file" class="form-control" type="file" name="UploadFile" required
+                           data-max-mb="@Model.MaxAttachmentFileMb"
+                           data-max-bytes="@(Model.MaxAttachmentFileMb * 1024L * 1024L)" />
                     <button type="submit" class="btn btn-primary">Загрузить</button>
                 </div>
+                <div class="form-text">Максимальный размер файла: @Model.MaxAttachmentFileMb МБ.</div>
             </form>
             @if (Model.IsAdmin)
             {

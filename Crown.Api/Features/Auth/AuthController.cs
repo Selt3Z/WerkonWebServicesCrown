@@ -36,7 +36,7 @@ public sealed class AuthController : ControllerBase
             return BadRequest(ApiErrors.FromCode(ApiErrorCodes.LoginCredentialsRequired));
         }
 
-        var user = await _userManager.FindByNameAsync(request.UserName.Trim());
+        var user = await _userManager.FindByNameAsync(LoginNormalizer.Normalize(request.UserName));
 
         if (user is null)
         {
@@ -88,6 +88,8 @@ public sealed class AuthController : ControllerBase
         await _signInManager.SignInAsync(user, isPersistent: true);
 
         // Логин тоже считаем активностью (просмотр списков без SaveChanges раньше оставлял колонку пустой).
+        // UpdateAsync помечает все поля пользователя изменёнными, поэтому в журнал уходит отдельное действие «Логин».
+        HttpContext.Items[Crown.Infrastructure.Audit.AuditEntryFactory.LoginAuditMarker] = true;
         user.LastActivityAtUtc = DateTime.UtcNow;
         await _userManager.UpdateAsync(user);
 

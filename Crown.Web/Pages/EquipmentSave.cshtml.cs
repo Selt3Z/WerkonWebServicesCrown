@@ -146,6 +146,33 @@ public sealed class EquipmentSaveModel(CrownApiClient api) : PageModel
         return new JsonResult(result.Data);
     }
 
+    public async Task<IActionResult> OnPostImportAnalyzeAsync([FromBody] SpreadsheetImportCommitRequest body)
+    {
+        if (!CanAccess)
+        {
+            return Forbid();
+        }
+
+        var result = await api.PostAsync<SpreadsheetImportAnalyzeResult>(
+            "api/equipment/import/analyze",
+            body,
+            HttpContext.RequestAborted);
+        if (result.IsUnauthorized)
+        {
+            return Challenge();
+        }
+
+        if (!result.Ok || result.Data is null)
+        {
+            return new JsonResult(new { error = "analyze_failed", message = result.Error ?? "Ошибка проверки." })
+            {
+                StatusCode = 400
+            };
+        }
+
+        return new JsonResult(result.Data, CrownApiClient.JsonOptions);
+    }
+
     public async Task<IActionResult> OnPostImportCommitAsync([FromBody] SpreadsheetImportCommitRequest body)
     {
         if (!CanAccess)

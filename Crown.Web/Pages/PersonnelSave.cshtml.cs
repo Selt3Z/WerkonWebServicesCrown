@@ -15,6 +15,10 @@ public sealed class PersonnelSaveModel(CrownApiClient api) : PageModel
     [BindProperty(SupportsGet = true)]
     public Guid? OwnerUserId { get; set; }
 
+    /// <summary>Открыто из общего списка персонала.</summary>
+    [BindProperty(SupportsGet = true)]
+    public string? From { get; set; }
+
     [BindProperty]
     public SavePersonnelPersonRequest Input { get; set; } = new() { IsActive = true };
 
@@ -138,6 +142,11 @@ public sealed class PersonnelSaveModel(CrownApiClient api) : PageModel
 
     private IActionResult RedirectBack()
     {
+        if (IsStaff && string.Equals(From, "all", StringComparison.OrdinalIgnoreCase))
+        {
+            return Redirect("/personnel");
+        }
+
         var backOwner = Input.OwnerUserId ?? OwnerUserId;
         return IsStaff && backOwner is Guid oid
             ? Redirect($"/personnel?ownerUserId={oid}")

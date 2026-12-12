@@ -24,7 +24,7 @@
         <div class="filter-field filter-field-inline filter-field-grow">
             <label class="form-label" for="pers-owner">Подразделение (персонал)</label>
             <select id="pers-owner" class="form-select" name="ownerUserId" onchange="this.form.requestSubmit()">
-                <option value="">— выберите подразделение —</option>
+                <option value="">— все —</option>
                 @foreach (var u in Model.Owners)
                 {
                     if (Model.OwnerUserId == u.Id)
@@ -43,20 +43,21 @@
     </form>
 }
 
-@if (Model.IsStaff && Model.OwnerUserId is null)
-{
-    <p class="text-muted">Выберите подразделение, чтобы посмотреть и править его персонал. Своего списка у администратора и диспетчера нет.</p>
+@{
+    var showOwner = Model.IsStaff && Model.OwnerUserId is null;
+    ViewData["ShowPersonnelOwner"] = showOwner;
+    ViewData["PersonnelFromAll"] = showOwner;
+    var colCount = showOwner ? 4 : 3;
 }
-else
-{
-    <form method="get" class="list-filters clients-filters mb-3">
+
+<form method="get" class="list-filters clients-filters mb-3">
         @if (Model.IsStaff && Model.OwnerUserId is Guid keepOwner)
         {
             <input type="hidden" name="ownerUserId" value="@keepOwner" />
         }
         <div class="filter-field filter-field-inline filter-field-search">
             <label class="form-label" for="pers-q">Поиск</label>
-            <input id="pers-q" class="form-control" type="search" name="q" value="@Model.Q" placeholder="ФИО или должность" />
+            <input id="pers-q" class="form-control" type="search" name="q" value="@Model.Q" placeholder="@(showOwner ? "ФИО, должность или подразделение" : "ФИО или должность")" />
         </div>
         <div class="filter-field filter-field-inline">
             <label class="form-label" for="pers-state">Статус</label>
@@ -111,6 +112,10 @@ else
             <tr>
                 <th>ФИО</th>
                 <th>Должность</th>
+                @if (showOwner)
+                {
+                    <th>Подразделение</th>
+                }
                 <th>Статус</th>
             </tr>
             </thead>
@@ -124,7 +129,7 @@ else
                    data-has-more="@(Model.HasMore ? "true" : "false")">
             @if (Model.Items.Count == 0 && string.IsNullOrEmpty(Model.Error))
             {
-                <tr class="crown-empty-row"><td colspan="3" class="text-muted text-center">Сотрудников нет.</td></tr>
+                <tr class="crown-empty-row"><td colspan="@colCount" class="text-muted text-center">Сотрудников нет.</td></tr>
             }
             else
             {
@@ -152,5 +157,4 @@ else
             <partial name="_PersonnelCards" model="Model.Items" />
         }
     </div>
-    <div class="infinite-scroll-sentinel" hidden></div>
-}
+<div class="infinite-scroll-sentinel" hidden></div>

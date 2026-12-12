@@ -138,13 +138,20 @@ public sealed class FeedbackController(
         }
 
         var now = DateTimeOffset.UtcNow;
-        report.Messages.Add(new FeedbackMessage
+        var authorName = UserDisplay.Format(user);
+        if (authorName.Length > 200)
+        {
+            authorName = authorName[..200];
+        }
+
+        // Явный Add: у нового сообщения уже задан Guid, и через коллекцию EF пометит его Modified.
+        db.FeedbackMessages.Add(new FeedbackMessage
         {
             Id = Guid.NewGuid(),
             FeedbackReportId = report.Id,
             CreatedAt = now,
             AuthorUserId = userId.Value,
-            AuthorDisplayName = UserDisplay.Format(user),
+            AuthorDisplayName = authorName,
             IsStaff = isAdmin,
             Body = body
         });
@@ -366,6 +373,31 @@ public sealed class FeedbackController(
         }
 
         return Ok(MapDetail(entity));
+    }
+
+    /// <summary>Админ удаляет обращение вместе с перепиской и файлами.</summary>
+    [HttpDelete("{id:guid}")]
+    [Authorize(Roles = AppRoles.Administrator)]
+    public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken)
+    {
+        var report = await db.FeedbackReports
+            .Include(x => x.Attachments)
+            .SingleOrDefaultAsync(x => x.Id == id, cancellationToken);
+        if (report is null)
+        {
+            return NotFound();
+        }
+
+        var paths = report.Attachments.Select(x => x.StoragePath).ToList();
+        db.FeedbackReports.Remove(report);
+        await db.SaveChangesAsync(cancellationToken);
+
+        foreach (var path in paths)
+        {
+            attachments.DeleteIfExists(path);
+        }
+
+        return NoContent();
     }
 
     [HttpGet("{id:guid}/attachments/{attachmentId:guid}")]

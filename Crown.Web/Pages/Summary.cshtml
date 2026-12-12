@@ -54,7 +54,7 @@
             <div class="filter-field filter-field-inline filter-field-grow">
                 <label class="form-label" for="summary-user">Подразделение</label>
                 <select id="summary-user" class="form-select" name="userId" onchange="this.form.requestSubmit()">
-                    <option value="">— выберите инициатора —</option>
+                    <option value="">— все —</option>
                     @foreach (var u in Model.AvailableUsers)
                     {
                         if (Model.UserId == u.Id)
@@ -144,10 +144,6 @@
     {
         <div class="alert alert-danger">@Model.Error</div>
     }
-    else if (Model.NeedsUserPick)
-    {
-        <p class="text-muted">Выберите подразделение, чтобы посмотреть его сводку. Своей сводки у администратора и диспетчера нет.</p>
-    }
     else if (s is null)
     {
         <p class="text-muted">Нет данных.</p>
@@ -210,12 +206,12 @@
         </p>
 
         <section class="summary-cards summary-cards-grid">
-            <a class="summary-card summary-card-clickable" href="@UiHelpers.BuildUrl("/", ("initiatorUserId", s.UserId.ToString()))">
+            <a class="summary-card summary-card-clickable" href="@UiHelpers.BuildUrl("/", ("initiatorUserId", s.UserId == Guid.Empty ? null : s.UserId.ToString()))">
                 <div class="summary-card-label">Исходящие</div>
                 <div class="summary-card-value">@s.OutgoingCount</div>
                 <div class="summary-card-meta">подано за период</div>
             </a>
-            <a class="summary-card summary-card-clickable" href="@UiHelpers.BuildUrl("/", ("executorUserId", s.UserId.ToString()))">
+            <a class="summary-card summary-card-clickable" href="@UiHelpers.BuildUrl("/", ("executorUserId", s.UserId == Guid.Empty ? null : s.UserId.ToString()))">
                 <div class="summary-card-label">Входящие</div>
                 <div class="summary-card-value">@s.IncomingCount</div>
                 <div class="summary-card-meta">назначено за период</div>
@@ -238,17 +234,17 @@
                 <div class="summary-card-value">@(s.AverageCompletionHours is { } ch ? $"{ch:0.#} ч" : "—")</div>
                 <div class="summary-card-meta">подача → выполнено, как исполнитель</div>
             </article>
-            <a class="summary-card summary-card-clickable" href="@UiHelpers.BuildUrl("/", ("executorUserId", s.UserId.ToString()), ("status", "1"))">
+            <a class="summary-card summary-card-clickable" href="@UiHelpers.BuildUrl("/", ("executorUserId", s.UserId == Guid.Empty ? null : s.UserId.ToString()), ("status", "1"))">
                 <div class="summary-card-label">Ждут принятия</div>
                 <div class="summary-card-value">@s.WaitingAcceptIncomingCount</div>
                 <div class="summary-card-meta">сейчас, входящие «Подана»</div>
             </a>
-            <a class="summary-card summary-card-clickable" href="@UiHelpers.BuildUrl("/", ("executorUserId", s.UserId.ToString()), ("ack", "false"))">
+            <a class="summary-card summary-card-clickable" href="@UiHelpers.BuildUrl("/", ("executorUserId", s.UserId == Guid.Empty ? null : s.UserId.ToString()), ("ack", "false"))">
                 <div class="summary-card-label">Не ознакомлен</div>
                 <div class="summary-card-value">@s.UnacknowledgedIncomingCount</div>
                 <div class="summary-card-meta">сейчас, входящие без открытия</div>
             </a>
-            <a class="summary-card summary-card-clickable" href="@UiHelpers.BuildUrl("/", ("initiatorUserId", s.UserId.ToString()), ("status", "4"))">
+            <a class="summary-card summary-card-clickable" href="@UiHelpers.BuildUrl("/", ("initiatorUserId", s.UserId == Guid.Empty ? null : s.UserId.ToString()), ("status", "4"))">
                 <div class="summary-card-label">Возвращены</div>
                 <div class="summary-card-value">@s.ReturnedOutgoingCount</div>
                 <div class="summary-card-meta">сейчас, исходящие — переподать</div>

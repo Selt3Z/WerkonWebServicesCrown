@@ -48,14 +48,16 @@ public sealed class PersonnelController : ControllerBase
             return BadRequest(new { error = "owner_required", message = error });
         }
 
-        // Staff без выбранного владельца — пустой список (UI просит выбрать).
-        if (scopeOwnerId is null)
+        // Staff без выбранного подразделения видит весь персонал сразу.
+        var query = _db.PersonnelPeople.AsNoTracking();
+        if (scopeOwnerId is Guid ownerId)
+        {
+            query = query.Where(x => x.OwnerUserId == ownerId);
+        }
+        else if (!IsStaff)
         {
             return Ok(new PagedResponse<PersonnelPersonResponse> { Items = [], HasMore = false });
         }
-
-        var query = _db.PersonnelPeople.AsNoTracking()
-            .Where(x => x.OwnerUserId == scopeOwnerId.Value);
 
         var normalizedActiveFilter = (activeFilter ?? string.Empty).Trim().ToLowerInvariant();
         if (normalizedActiveFilter is "active" || (activeOnly && string.IsNullOrEmpty(normalizedActiveFilter)))
@@ -72,26 +74,51 @@ public sealed class PersonnelController : ControllerBase
             var normalizedSearch = search.Trim().ToLower();
             query = query.Where(x =>
                 x.FullName.ToLower().Contains(normalizedSearch)
-                || (x.Position != null && x.Position.ToLower().Contains(normalizedSearch)));
+                || (x.Position != null && x.Position.ToLower().Contains(normalizedSearch))
+                || (scopeOwnerId == null && _db.Users.Any(u => u.Id == x.OwnerUserId
+                    && ((u.DisplayName != null && u.DisplayName.ToLower().Contains(normalizedSearch))
+                        || (u.UserName != null && u.UserName.ToLower().Contains(normalizedSearch))
+                        || (u.BrigadeNumber != null && u.BrigadeNumber.ToLower().Contains(normalizedSearch))))));
         }
 
         var (normalizedSkip, normalizedTake) = QueryPagingExtensions.NormalizePaging(skip, take);
-        var ownerName = await ResolveOwnerNameAsync(scopeOwnerId.Value, cancellationToken);
 
-        var page = await query
-            .OrderBy(x => x.FullName)
-            .ThenBy(x => x.Id)
+        IQueryable<PersonnelPerson> ordered = scopeOwnerId is null
+            ? query
+                .OrderBy(x => _db.Users.Where(u => u.Id == x.OwnerUserId).Select(u => u.DisplayName).FirstOrDefault())
+                .ThenBy(x => x.FullName)
+                .ThenBy(x => x.Id)
+            : query.OrderBy(x => x.FullName).ThenBy(x => x.Id);
+
+        var page = await ordered
             .Select(x => new PersonnelPersonResponse
             {
                 Id = x.Id,
                 OwnerUserId = x.OwnerUserId,
-                OwnerDisplayName = ownerName,
                 FullName = x.FullName,
                 Position = x.Position,
                 IsActive = x.IsActive,
                 CreatedAtUtc = x.CreatedAtUtc
             })
             .ToPagedResponseAsync(normalizedSkip, normalizedTake, cancellationToken);
+
+        // Имена владельцев страницы — одним запросом, без N+1.
+        var ownerIds = page.Items.Select(x => x.OwnerUserId).Distinct().ToList();
+        var owners = await _db.Users.AsNoTracking()
+            .Where(u => ownerIds.Contains(u.Id))
+            .Select(u => new { u.Id, u.DisplayName, u.UserName, u.BrigadeNumber })
+            .ToListAsync(cancellationToken);
+        var ownerNames = owners.ToDictionary(
+            u => u.Id,
+            u =>
+            {
+                var name = UserDisplay.Format(u.DisplayName, u.UserName, u.BrigadeNumber);
+                return string.IsNullOrEmpty(name) ? u.Id.ToString() : name;
+            });
+        foreach (var item in page.Items)
+        {
+            item.OwnerDisplayName = ownerNames.GetValueOrDefault(item.OwnerUserId, item.OwnerUserId.ToString());
+        }
 
         return Ok(page);
     }

@@ -134,7 +134,26 @@ public static class ApiErrorTranslator
 
                     if (translated.Count > 0)
                     {
-                        return string.Join(" ", translated.Distinct());
+                        // Для превышения лимита оставляем текст API: в нём актуальный размер из настроек.
+                        if (root.TryGetProperty("error", out var errorCode)
+                            && errorCode.ValueKind == JsonValueKind.String
+                            && string.Equals(errorCode.GetString(), "file_too_large", StringComparison.OrdinalIgnoreCase)
+                            && root.TryGetProperty("message", out var limitMessage)
+                            && limitMessage.ValueKind == JsonValueKind.String
+                            && !string.IsNullOrWhiteSpace(limitMessage.GetString()))
+                        {
+                            return limitMessage.GetString()!;
+                        }
+
+                        var translatedText = string.Join(" ", translated.Distinct());
+                        if (root.TryGetProperty("details", out var details)
+                            && details.ValueKind == JsonValueKind.String
+                            && !string.IsNullOrWhiteSpace(details.GetString()))
+                        {
+                            return translatedText + "\n" + details.GetString();
+                        }
+
+                        return translatedText;
                     }
 
                     // 2) готовое сообщение (RequestsController отдаёт русский текст).

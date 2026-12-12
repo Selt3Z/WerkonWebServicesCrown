@@ -13,7 +13,10 @@ public enum BrigadeInspectionKind
     Pbiot = 3,
 
     /// <summary>Пусковая приёмная комиссия (поля как у Супервайзинга).</summary>
-    Ppk = 4
+    Ppk = 4,
+
+    /// <summary>Отдел корпоративного надзора (поля как у ПДК + № предписания и дата отчёта).</summary>
+    Okn = 5
 }
 
 /// <summary>Результат надзорной проверки / ППК (Supervising, Ppk).</summary>

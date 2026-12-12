@@ -15,13 +15,25 @@
 </div>
 
 <div class="entity-panel" id="sv-import-panel">
-    <p class="form-text mb-2">
-        Файл .xlsx (как «Сводка супервайзера»): шапка может быть в 2–3 строки — заголовки ищутся автоматически.
-        Обязательны скважина, бригада, дата, вид нарушения и подрядчик. Импортируются только строки, где в подрядчике есть
-        «мастернефть»; остальные пропускаются. Бригада — по цифрам («№205» → 205). Цех — просто текст из файла.
-        Строки с одной скважиной/бригадой/датой/временами/супервайзером склеиваются в один визит.
-        «Вид нарушения» добавляется в справочник пунктов акта при отсутствии.
-    </p>
+    <div class="mb-3" style="font-size: 0.875rem; line-height: 1.45;">
+        <p class="mb-2">
+            Файл .xlsx (как «Сводка супервайзера»). Шапка может быть в 2–3 строки — заголовки ищутся сами.
+            Обязательны: скважина, бригада, дата, вид нарушения, подрядчик.
+        </p>
+        <p class="mb-1"><strong>Как считается результат импорта</strong></p>
+        <ul class="mb-2 ps-3">
+            <li><strong>Создано</strong> — новые визиты (строки с одной скважиной/бригадой/датой/временами/супервайзером склеиваются).</li>
+            <li><strong>Пропущено</strong> — подрядчик без «мастернефть» (без учёта регистра). В сводку не пишутся.</li>
+            <li><strong>Ошибки</strong> — мастернефть, но строка не принята: чаще всего бригады нет в пользователях с ролью «Бригада»
+                (или другой номер / неактивна). Также: нет даты/скважины, битые часы, дубликат уже загруженного визита.</li>
+        </ul>
+        <p class="mb-0 text-muted">
+            Бригада матчится по номеру («№205», «КРС-205» → 205). Цех — текст из файла.
+            «Вид нарушения» при отсутствии добавляется в справочник пунктов акта.
+            Перед импортом нажмите «Проверить» — увидите, сколько уйдёт в пропуск/ошибки и каких бригад нет в системе.
+        </p>
+    </div>
+
     <div class="mb-2 filter-field">
         <label class="form-label" for="sv-import-file">Файл</label>
         <input class="form-control" type="file" id="sv-import-file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" />
@@ -109,9 +121,11 @@
         </div>
     </div>
     <div id="sv-import-sample" class="table-responsive mb-2" hidden></div>
+    <div id="sv-import-analyze" class="entity-panel mb-2" hidden style="background: var(--bs-tertiary-bg, #f8f9fa);"></div>
     <div class="d-flex gap-2 flex-wrap">
         <button type="button" class="btn btn-outline-primary btn-sm" id="sv-import-preview">Прочитать файл</button>
-        <button type="button" class="btn btn-save btn-sm" id="sv-import-commit" hidden>Импортировать</button>
+        <button type="button" class="btn btn-outline-secondary btn-sm" id="sv-import-check" hidden>Проверить</button>
+        <button type="button" class="btn btn-save btn-sm" id="sv-import-commit" hidden disabled>Импортировать</button>
     </div>
     <div id="sv-import-status" class="form-text mt-2"></div>
 </div>
@@ -122,12 +136,15 @@
     const fileInput = document.getElementById('sv-import-file');
     const mapWrap = document.getElementById('sv-import-map');
     const sample = document.getElementById('sv-import-sample');
+    const analyzeBox = document.getElementById('sv-import-analyze');
     const previewBtn = document.getElementById('sv-import-preview');
+    const checkBtn = document.getElementById('sv-import-check');
     const commitBtn = document.getElementById('sv-import-commit');
     const status = document.getElementById('sv-import-status');
     const antiforgery = document.querySelector('input[name="__RequestVerificationToken"]')?.value || '';
     let fileB64 = null;
     let headers = [];
+    let analyzedOk = false;
 
     const errLabel = {
         date_required: 'нет даты',
@@ -152,7 +169,6 @@
     }
 
     function guess() {
-        // Сначала точные заголовки, потом «contains» — иначе «Работа бригады…» перебивает «Бригада».
         const aliases = [
             ['sv-map-well', { exact: ['№ скважины', 'номер скважины'], contains: ['скважин'] }],
             ['sv-map-oil', { contains: ['месторожд'] }],
@@ -190,7 +206,6 @@
             const keys = spec.contains || [];
             for (let i = 0; i < headers.length && found < 0; i++) {
                 const h = norm(headers[i]);
-                // «работа бригады…» не должна матчить поле Бригада
                 if (id === 'sv-map-brigade' && h.indexOf('работ') >= 0) continue;
                 for (let k = 0; k < keys.length; k++) {
                     if (h.indexOf(keys[k]) >= 0) { found = i; break; }
@@ -208,10 +223,87 @@
         return v === '' ? null : parseInt(v, 10);
     }
 
+    function buildBody() {
+        return {
+            fileBase64: fileB64,
+            wellNumberColumn: opt('sv-map-well'),
+            oilFieldColumn: opt('sv-map-oil'),
+            workshopColumn: opt('sv-map-workshop'),
+            enterpriseColumn: opt('sv-map-enterprise'),
+            contractorColumn: opt('sv-map-contractor'),
+            brigadeColumn: opt('sv-map-brigade'),
+            repairCodeColumn: opt('sv-map-repair'),
+            workTypeColumn: opt('sv-map-worktype'),
+            workDuringVisitColumn: opt('sv-map-workduring'),
+            visitDateColumn: opt('sv-map-date'),
+            startedAtColumn: opt('sv-map-started'),
+            endedAtColumn: opt('sv-map-ended'),
+            supervisorColumn: opt('sv-map-supervisor'),
+            violationTypeColumn: opt('sv-map-violation'),
+            descriptionColumn: opt('sv-map-desc'),
+            measuresTakenColumn: opt('sv-map-measures'),
+            stopHoursColumn: opt('sv-map-stop'),
+            penaltyHoursColumn: opt('sv-map-penalty'),
+            fixProposalColumn: opt('sv-map-fix'),
+            noteColumn: opt('sv-map-note')
+        };
+    }
+
+    function mappingReady(body) {
+        return body.wellNumberColumn != null && body.brigadeColumn != null && body.visitDateColumn != null
+            && body.violationTypeColumn != null && body.contractorColumn != null;
+    }
+
+    function invalidateAnalyze() {
+        analyzedOk = false;
+        commitBtn.disabled = true;
+        analyzeBox.hidden = true;
+        analyzeBox.innerHTML = '';
+    }
+
+    function renderAnalyze(j) {
+        const missing = j.missingBrigades || [];
+        const samples = j.sampleErrors || [];
+        let html = '<p class="mb-2"><strong>Проверка (без записи в базу)</strong></p>';
+        html += '<ul class="mb-2 ps-3">';
+        html += '<li>Строк в файле: <strong>' + (j.totalRows || 0) + '</strong></li>';
+        html += '<li>Пропуск (не мастернефть): <strong>' + (j.skipNotMasterneft || 0) + '</strong> — в сводку не попадут</li>';
+        html += '<li>Ошибки: <strong>' + (j.errorRows || 0) + '</strong>';
+        if (j.duplicateVisits) html += ' (из них дубликатов визита: ' + j.duplicateVisits + ')';
+        html += '</li>';
+        html += '<li>Строк к загрузке: <strong>' + (j.okRows || 0) + '</strong> → ожидается визитов: <strong>'
+            + (j.estimatedVisits || 0) + '</strong></li>';
+        html += '</ul>';
+        if (missing.length) {
+            html += '<p class="mb-1"><strong>Нет в системе (заведите пользователей «Бригада»):</strong></p>';
+            html += '<p class="mb-2" style="white-space:pre-wrap;">' + missing.slice(0, 40).join('; ')
+                + (missing.length > 40 ? '…' : '') + '</p>';
+        }
+        if (samples.length) {
+            html += '<p class="mb-1 text-muted">Примеры ошибок: '
+                + samples.slice(0, 8).map(e => {
+                    const label = errLabel[e.code] || e.code;
+                    return 'стр.' + e.rowNumber + ' (' + label + (e.detail ? ': ' + e.detail : '') + ')';
+                }).join(', ') + '</p>';
+        }
+        if ((j.okRows || 0) === 0) {
+            html += '<p class="mb-0 text-danger">Нечего импортировать — сначала заведите недостающие бригады или поправьте файл/маппинг.</p>';
+        } else {
+            html += '<p class="mb-0 text-muted">Можно жать «Импортировать». Ошибочные и не-мастернефть строки по-прежнему не создадут визиты.</p>';
+        }
+        analyzeBox.innerHTML = html;
+        analyzeBox.hidden = false;
+        analyzedOk = (j.okRows || 0) > 0;
+        commitBtn.disabled = !analyzedOk;
+    }
+
+    mapWrap.addEventListener('change', invalidateAnalyze);
+
     previewBtn.addEventListener('click', function () {
         const f = fileInput.files && fileInput.files[0];
         if (!f) { status.textContent = 'Выберите файл.'; return; }
         status.textContent = 'Читаю…';
+        invalidateAnalyze();
         const fd = new FormData();
         fd.append('file', f);
         fd.append('__RequestVerificationToken', antiforgery);
@@ -236,7 +328,9 @@
                 .forEach(id => fillSelect(document.getElementById(id), true));
             guess();
             mapWrap.hidden = false;
+            checkBtn.hidden = false;
             commitBtn.hidden = false;
+            commitBtn.disabled = true;
 
             const rows = j.sampleRows || [];
             if (rows.length) {
@@ -254,41 +348,49 @@
             } else {
                 sample.hidden = true;
             }
-            status.textContent = 'Строк данных: ' + (j.totalRows || 0) + '. Проверьте сопоставление столбцов.';
+            status.textContent = 'Строк данных: ' + (j.totalRows || 0)
+                + '. Проверьте столбцы и нажмите «Проверить» — до импорта увидите пропуски и отсутствующие бригады.';
+        }).catch(() => { status.textContent = 'Ошибка сети.'; });
+    });
+
+    checkBtn.addEventListener('click', function () {
+        if (!fileB64) { status.textContent = 'Дождитесь чтения файла.'; return; }
+        const body = buildBody();
+        if (!mappingReady(body)) {
+            status.textContent = 'Заполните обязательные столбцы (в т.ч. подрядчик для фильтра).';
+            return;
+        }
+        status.textContent = 'Проверяю…';
+        fetch('/brigade-rating/supervisor-summary/import?handler=ImportAnalyze', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: {
+                'Content-Type': 'application/json',
+                'RequestVerificationToken': antiforgery
+            },
+            body: JSON.stringify(body)
+        }).then(r => r.json().then(j => ({ ok: r.ok, j }))).then(({ ok, j }) => {
+            if (!ok) { status.textContent = j.message || 'Ошибка проверки.'; return; }
+            renderAnalyze(j);
+            status.textContent = analyzedOk
+                ? 'Проверка готова. Можно импортировать.'
+                : 'Проверка готова: нечего загружать (см. блок выше).';
         }).catch(() => { status.textContent = 'Ошибка сети.'; });
     });
 
     commitBtn.addEventListener('click', function () {
         if (!fileB64) { status.textContent = 'Дождитесь чтения файла.'; return; }
-        const body = {
-            fileBase64: fileB64,
-            wellNumberColumn: opt('sv-map-well'),
-            oilFieldColumn: opt('sv-map-oil'),
-            workshopColumn: opt('sv-map-workshop'),
-            enterpriseColumn: opt('sv-map-enterprise'),
-            contractorColumn: opt('sv-map-contractor'),
-            brigadeColumn: opt('sv-map-brigade'),
-            repairCodeColumn: opt('sv-map-repair'),
-            workTypeColumn: opt('sv-map-worktype'),
-            workDuringVisitColumn: opt('sv-map-workduring'),
-            visitDateColumn: opt('sv-map-date'),
-            startedAtColumn: opt('sv-map-started'),
-            endedAtColumn: opt('sv-map-ended'),
-            supervisorColumn: opt('sv-map-supervisor'),
-            violationTypeColumn: opt('sv-map-violation'),
-            descriptionColumn: opt('sv-map-desc'),
-            measuresTakenColumn: opt('sv-map-measures'),
-            stopHoursColumn: opt('sv-map-stop'),
-            penaltyHoursColumn: opt('sv-map-penalty'),
-            fixProposalColumn: opt('sv-map-fix'),
-            noteColumn: opt('sv-map-note')
-        };
-        if (body.wellNumberColumn == null || body.brigadeColumn == null || body.visitDateColumn == null
-            || body.violationTypeColumn == null || body.contractorColumn == null) {
+        if (!analyzedOk) {
+            status.textContent = 'Сначала нажмите «Проверить».';
+            return;
+        }
+        const body = buildBody();
+        if (!mappingReady(body)) {
             status.textContent = 'Заполните обязательные столбцы (в т.ч. подрядчик для фильтра).';
             return;
         }
         status.textContent = 'Импорт…';
+        commitBtn.disabled = true;
         fetch('/brigade-rating/supervisor-summary/import?handler=ImportCommit', {
             method: 'POST',
             credentials: 'same-origin',
@@ -298,14 +400,38 @@
             },
             body: JSON.stringify(body)
         }).then(r => r.json().then(j => ({ ok: r.ok, j }))).then(({ ok, j }) => {
-            if (!ok) { status.textContent = j.message || 'Ошибка импорта.'; return; }
-            let msg = 'Создано: ' + (j.created || 0) + ', пропущено: ' + (j.skipped || 0) + ', ошибок: ' + (j.errors || 0);
+            if (!ok) {
+                status.textContent = j.message || 'Ошибка импорта.';
+                commitBtn.disabled = !analyzedOk;
+                return;
+            }
+            let msg = 'Готово. Создано визитов: ' + (j.created || 0)
+                + ', пропущено (не мастернефть): ' + (j.skipped || 0)
+                + ', ошибок: ' + (j.errors || 0);
             if (j.errorRows && j.errorRows.length) {
-                msg += '. Примеры: ' + j.errorRows.slice(0, 8).map(e =>
-                    'стр.' + e.rowNumber + ' (' + (errLabel[e.code] || e.code) + ')').join(', ');
+                msg += '. Примеры: ' + j.errorRows.slice(0, 8).map(e => {
+                    const label = errLabel[e.code] || e.code;
+                    return 'стр.' + e.rowNumber + ' (' + label + (e.detail ? ': ' + e.detail : '') + ')';
+                }).join(', ');
+                const missing = [];
+                const seen = {};
+                j.errorRows.forEach(e => {
+                    if (e.code !== 'brigade_unknown' || !e.detail || seen[e.detail]) return;
+                    seen[e.detail] = 1;
+                    missing.push(e.detail);
+                });
+                if (missing.length) {
+                    msg += '. Нет в системе: ' + missing.slice(0, 20).join('; ')
+                        + (missing.length > 20 ? '…' : '');
+                }
             }
             status.textContent = msg;
-        }).catch(() => { status.textContent = 'Ошибка сети.'; });
+            invalidateAnalyze();
+            checkBtn.hidden = false;
+        }).catch(() => {
+            status.textContent = 'Ошибка сети.';
+            commitBtn.disabled = !analyzedOk;
+        });
     });
 })();
 </script>

@@ -38,6 +38,7 @@ else
                 <th>Статус</th>
                 <th>Сообщение</th>
                 <th class="num">Файлы</th>
+                <th></th>
             </tr>
             </thead>
             <tbody>
@@ -51,6 +52,18 @@ else
                     <td>@(item.AwaitingStaff ? "Ждёт ответа" : "Ожидает пользователя")</td>
                     <td>@item.BodyPreview</td>
                     <td class="num">@(item.AttachmentCount > 0 ? item.AttachmentCount.ToString() : "—")</td>
+                    <td class="text-end text-nowrap table-row-actions">
+                        <form method="post" asp-page-handler="Delete" asp-route-id="@item.Id" class="d-inline">
+                            <input type="hidden" name="q" value="@Model.Q" />
+                            <button type="submit" class="btn-icon-delete" title="Удалить"
+                                    aria-label="Удалить обращение @item.DisplayName"
+                                    data-confirm="Удалить обращение безвозвратно? Переписка и файлы тоже удалятся.">
+                                <svg class="btn-icon-delete-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M6 6l12 12M18 6L6 18" />
+                                </svg>
+                            </button>
+                        </form>
+                    </td>
                 </tr>
             }
             </tbody>

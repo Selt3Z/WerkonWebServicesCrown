@@ -1,8 +1,15 @@
 using Crown.Web.Services;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.Server.Kestrel.Core;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// Потолок тела выше настройки (до 500 МБ), чтобы превышение лимита дошло до страницы, а не оборвалось 400.
+const long uploadBodyLimit = 512L * 1024 * 1024;
+builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = uploadBodyLimit);
+builder.Services.Configure<FormOptions>(options => options.MultipartBodyLengthLimit = uploadBodyLimit);
 
 builder.Services.AddRazorPages(options =>
 {
@@ -76,6 +83,45 @@ builder.Services.AddHealthChecks();
 var app = builder.Build();
 
 app.UseForwardedHeaders();
+
+// Слишком большое тело иначе отдаёт серую страницу 400/413. Возвращаем на форму с текстом ошибки.
+app.UseStatusCodePages(async context =>
+{
+    var http = context.HttpContext;
+    if (http.Response.StatusCode is not (StatusCodes.Status400BadRequest or StatusCodes.Status413PayloadTooLarge))
+    {
+        return;
+    }
+
+    if (!HttpMethods.IsPost(http.Request.Method)
+        || http.Request.ContentType is null
+        || !http.Request.ContentType.StartsWith("multipart/form-data", StringComparison.OrdinalIgnoreCase)
+        || !http.Request.Headers.Accept.ToString().Contains("text/html", StringComparison.OrdinalIgnoreCase))
+    {
+        return;
+    }
+
+    var back = http.Request.Headers.Referer.ToString();
+    if (!Uri.TryCreate(back, UriKind.Absolute, out var uri)
+        || !string.Equals(uri.Host, http.Request.Host.Host, StringComparison.OrdinalIgnoreCase))
+    {
+        http.Response.Redirect("/");
+        return;
+    }
+
+    http.Response.Cookies.Append(
+        "Crown.UploadError",
+        "Файл слишком большой и не был принят. Допустимый размер указан у поля загрузки.",
+        new CookieOptions
+        {
+            MaxAge = TimeSpan.FromMinutes(2),
+            Path = "/",
+            HttpOnly = true,
+            SameSite = SameSiteMode.Lax,
+            IsEssential = true
+        });
+    http.Response.Redirect(uri.PathAndQuery);
+});
 
 if (!app.Environment.IsDevelopment())
 {

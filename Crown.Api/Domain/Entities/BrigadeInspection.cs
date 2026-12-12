@@ -70,6 +70,14 @@ public sealed class BrigadeInspection
     /// <summary>Ответственный за устранение (свободный текст).</summary>
     public string? FixResponsibleText { get; set; }
 
+    // ---------- Okn ----------
+
+    /// <summary>№ предписания (ОКН).</summary>
+    public string? PrescriptionNumber { get; set; }
+
+    /// <summary>Дата «Отчет направлен» (ОКН).</summary>
+    public DateOnly? ReportSentDate { get; set; }
+
     // ---------- Pbiot ----------
 
     /// <summary>Отчёт об устранении.</summary>

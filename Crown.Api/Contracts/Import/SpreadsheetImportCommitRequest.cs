@@ -82,4 +82,10 @@ public sealed class SpreadsheetImportCommitRequest
 
     /// <summary>ПДК / ПБиОТ: ответственный за устранение (текст).</summary>
     public int? FixResponsibleColumn { get; set; }
+
+    /// <summary>ОКН: № предписания.</summary>
+    public int? PrescriptionNumberColumn { get; set; }
+
+    /// <summary>ОКН: дата «Отчет направлен».</summary>
+    public int? ReportSentColumn { get; set; }
 }

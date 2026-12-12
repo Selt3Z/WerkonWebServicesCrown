@@ -989,6 +989,12 @@ a.history-user-link:hover {
     line-height: 1;
 }
 
+.crown-plus-icon {
+    display: block;
+    width: 1.05rem;
+    height: 1.05rem;
+}
+
 /* Документ с надписью xlsx боком — не «крестик» из file-x. */
 .crown-xlsx-icon {
     position: relative;
@@ -1311,6 +1317,10 @@ a.brigade-top-detail-link:hover {
     border-radius: 8px;
     padding: 1rem;
     box-shadow: var(--r-shadow-sm);
+}
+
+.act-usage-panel {
+    width: min(920px, 100%);
 }
 
 .brigade-remarks-panel-head {

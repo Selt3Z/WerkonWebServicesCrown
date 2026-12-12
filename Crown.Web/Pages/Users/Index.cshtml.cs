@@ -15,8 +15,36 @@ public sealed class UserListModel(CrownApiClient api) : PageModel
 
     public string? Error { get; private set; }
 
+    [BindProperty(SupportsGet = true)]
+    public string? Role { get; set; }
+
+    [BindProperty(SupportsGet = true)]
+    public string? Sort { get; set; }
+
+    [BindProperty(SupportsGet = true)]
+    public string? Dir { get; set; }
+
+    public string ActivitySortUrl =>
+        UiHelpers.BuildUrl(
+            "/users",
+            ("role", Role),
+            ("sort", "activity"),
+            ("dir", string.Equals(Sort, "activity", StringComparison.OrdinalIgnoreCase)
+                && string.Equals(Dir, "desc", StringComparison.OrdinalIgnoreCase)
+                    ? "asc"
+                    : "desc"));
+
+    public string MoreUrl(string handler) =>
+        UiHelpers.BuildUrl(
+            "/users",
+            ("handler", handler),
+            ("role", Role),
+            ("sort", Sort),
+            ("dir", Dir));
+
     public async Task<IActionResult> OnGetAsync()
     {
+        NormalizeFilters();
         var (items, hasMore, error, challenge) = await LoadAsync(0);
         if (challenge)
         {
@@ -36,6 +64,7 @@ public sealed class UserListModel(CrownApiClient api) : PageModel
             skip = 0;
         }
 
+        NormalizeFilters();
         var (items, hasMore, _, challenge) = await LoadAsync(skip);
         if (challenge)
         {
@@ -53,6 +82,7 @@ public sealed class UserListModel(CrownApiClient api) : PageModel
             skip = 0;
         }
 
+        NormalizeFilters();
         var (items, hasMore, _, challenge) = await LoadAsync(skip);
         if (challenge)
         {
@@ -63,20 +93,25 @@ public sealed class UserListModel(CrownApiClient api) : PageModel
         return Partial("_UserCards", items);
     }
 
-    public async Task<IActionResult> OnPostDeleteAsync(Guid id, string? userName, string? confirmation)
+    public async Task<IActionResult> OnPostDeleteAsync(Guid id, string? userName, string? confirmation, string? role, string? sort, string? dir)
     {
+        Role = role;
+        Sort = sort;
+        Dir = dir;
+        NormalizeFilters();
+        var back = UiHelpers.BuildUrl("/users", ("role", Role), ("sort", Sort), ("dir", Dir));
         // admin нельзя удалить — UI прячет кнопку, API тоже режет.
         if (string.Equals(userName, "admin", StringComparison.OrdinalIgnoreCase))
         {
             TempData["Warn"] = "Главного администратора удалить нельзя.";
-            return Redirect("/users");
+            return Redirect(back);
         }
 
         if (string.IsNullOrWhiteSpace(userName)
             || !string.Equals(confirmation?.Trim(), userName, StringComparison.Ordinal))
         {
             TempData["Warn"] = "Подтверждение не совпало с логином.";
-            return Redirect("/users");
+            return Redirect(back);
         }
 
         var result = await api.DeleteAsync($"api/users/{id}", HttpContext.RequestAborted);
@@ -94,7 +129,22 @@ public sealed class UserListModel(CrownApiClient api) : PageModel
             TempData["Warn"] = result.Error;
         }
 
-        return Redirect("/users");
+        return Redirect(back);
+    }
+
+    private void NormalizeFilters()
+    {
+        Role = AppRoles.All.Contains(Role) ? Role : null;
+        if (string.Equals(Sort, "activity", StringComparison.OrdinalIgnoreCase))
+        {
+            Sort = "activity";
+            Dir = string.Equals(Dir, "asc", StringComparison.OrdinalIgnoreCase) ? "asc" : "desc";
+        }
+        else
+        {
+            Sort = null;
+            Dir = null;
+        }
     }
 
     private async Task<(List<UserListItem> Items, bool HasMore, string? Error, bool Challenge)> LoadAsync(int skip)
@@ -102,7 +152,10 @@ public sealed class UserListModel(CrownApiClient api) : PageModel
         var url = UiHelpers.BuildUrl(
             "api/users",
             ("skip", skip.ToString()),
-            ("take", UiHelpers.PageSize.ToString()));
+            ("take", UiHelpers.PageSize.ToString()),
+            ("role", Role),
+            ("sort", Sort),
+            ("dir", Dir));
 
         var result = await api.GetAsync<PagedResponse<UserListItem>>(url, HttpContext.RequestAborted);
         if (result.IsUnauthorized)

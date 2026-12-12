@@ -8,4 +8,5 @@ public static class AuditActions
     public const string Archived = "Archived";
     public const string Restored = "Restored";
     public const string Cleared = "Cleared";
+    public const string Login = "Login";
 }

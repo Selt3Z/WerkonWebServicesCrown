@@ -168,7 +168,14 @@ namespace Crown.Api.Infrastructure.Persistence.Migrations
                     b.Property<int?>("Outcome")
                         .HasColumnType("integer");
 
+                    b.Property<string>("PrescriptionNumber")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
                     b.Property<DateOnly>("ReportDate")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly?>("ReportSentDate")
                         .HasColumnType("date");
 
                     b.Property<int>("SequenceNo")
@@ -233,8 +240,8 @@ namespace Crown.Api.Infrastructure.Persistence.Migrations
 
                     b.Property<string>("Text")
                         .IsRequired()
-                        .HasMaxLength(2000)
-                        .HasColumnType("character varying(2000)");
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)");
 
                     b.HasKey("Id");
 

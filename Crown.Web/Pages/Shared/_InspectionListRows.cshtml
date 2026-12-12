@@ -42,6 +42,20 @@
             <td class="text-nowrap">@BrigadeRatingInspectionsModel.FixDateLabel(i)</td>
             <td>@BrigadeRatingInspectionsModel.Dash(i.FixResponsibleText)</td>
         }
+        else if (kind == BrigadeInspectionKind.Okn)
+        {
+            <td>@i.SequenceNo</td>
+            <td class="text-nowrap">@i.ReportDate.ToString("dd.MM.yyyy")</td>
+            <td>@BrigadeRatingInspectionsModel.Dash(i.Workshop)</td>
+            <td>@BrigadeRatingInspectionsModel.Dash(i.BrigadeNumber)</td>
+            <td>@BrigadeRatingInspectionsModel.Dash(i.MasterName)</td>
+            <td>@BrigadeRatingInspectionsModel.Dash(i.PrescriptionNumber)</td>
+            <td>@i.RemarkCount</td>
+            <td>@BrigadeRatingInspectionsModel.Dash(i.CheckerPosition)</td>
+            <td>@BrigadeRatingInspectionsModel.Dash(i.CheckerName)</td>
+            <td class="text-nowrap">@BrigadeRatingInspectionsModel.FixDateLabel(i)</td>
+            <td class="text-nowrap">@(i.ReportSentDate?.ToString("dd.MM.yyyy") ?? "—")</td>
+        }
         else
         {
             <td>@i.SequenceNo</td>

@@ -52,6 +52,9 @@ public sealed class DetailsModel(CrownApiClient api, AppTime time) : PageModel
     /// <summary>Из настроек: диспетчер может hard-delete.</summary>
     public bool DispatcherCanHardDelete { get; private set; }
 
+    /// <summary>Текущий лимит одного вложения, МБ.</summary>
+    public int MaxAttachmentFileMb { get; private set; } = 100;
+
     public bool IsInitiatorOfItem =>
         Item?.InitiatorUserId is Guid iid
         && User.FindFirstValue(ClaimTypes.NameIdentifier) == iid.ToString();
@@ -525,6 +528,13 @@ public sealed class DetailsModel(CrownApiClient api, AppTime time) : PageModel
             return Redirect($"/requests/{id}");
         }
 
+        var maxMb = await AttachmentLimitUi.LoadMbAsync(api, HttpContext.RequestAborted);
+        if (file.Length > AttachmentLimitUi.ToBytes(maxMb))
+        {
+            TempData["Warn"] = AttachmentLimitUi.TooLargeMessage(maxMb, file.FileName);
+            return Redirect($"/requests/{id}");
+        }
+
         var result = await api.UploadAsync($"api/requests/{id}/attachments", file, HttpContext.RequestAborted);
         if (result.IsUnauthorized)
         {
@@ -588,6 +598,10 @@ public sealed class DetailsModel(CrownApiClient api, AppTime time) : PageModel
         if (settings.Ok && settings.Data is not null)
         {
             DispatcherCanHardDelete = settings.Data.DispatcherCanHardDelete;
+            if (settings.Data.MaxAttachmentFileMb > 0)
+            {
+                MaxAttachmentFileMb = settings.Data.MaxAttachmentFileMb;
+            }
         }
 
         if (result.IsUnauthorized)

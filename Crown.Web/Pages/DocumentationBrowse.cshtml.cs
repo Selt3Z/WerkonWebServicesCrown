@@ -37,6 +37,9 @@ public sealed class DocumentationBrowseModel(CrownApiClient api) : PageModel
 
     public string? Error { get; private set; }
 
+    /// <summary>Текущий лимит одного файла, МБ.</summary>
+    public int MaxAttachmentFileMb { get; private set; } = 100;
+
     public string? Info { get; private set; }
 
     public async Task<IActionResult> OnGetAsync()
@@ -107,6 +110,14 @@ public sealed class DocumentationBrowseModel(CrownApiClient api) : PageModel
         if (UploadFile is null || UploadFile.Length == 0)
         {
             Error = "Файл не передан.";
+            await LoadAsync();
+            return Page();
+        }
+
+        var maxMb = await AttachmentLimitUi.LoadMbAsync(api, HttpContext.RequestAborted);
+        if (UploadFile.Length > AttachmentLimitUi.ToBytes(maxMb))
+        {
+            Error = AttachmentLimitUi.TooLargeMessage(maxMb, UploadFile.FileName);
             await LoadAsync();
             return Page();
         }
@@ -249,6 +260,8 @@ public sealed class DocumentationBrowseModel(CrownApiClient api) : PageModel
 
     private async Task<IActionResult> LoadAsync()
     {
+        MaxAttachmentFileMb = await AttachmentLimitUi.LoadMbAsync(api, HttpContext.RequestAborted);
+
         var url = UiHelpers.BuildUrl(
             $"api/documentation/libraries/{LibraryId}",
             ("folderId", FolderId?.ToString()),

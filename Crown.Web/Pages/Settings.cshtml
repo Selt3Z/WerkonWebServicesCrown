@@ -2,6 +2,7 @@
 @model SettingsModel
 @{
     ViewData["Title"] = "Настройки";
+    var attachCap = Model.Input.MaxAttachmentFileMbCap > 0 ? Model.Input.MaxAttachmentFileMbCap : 500;
 }
 
 <h1 class="section-title">Настройки</h1>
@@ -13,6 +14,7 @@
 
 <form method="post" enctype="multipart/form-data" class="settings-form settings-form-split">
     <div class="settings-form-columns">
+        @* Левая: интерфейс + лимиты/хранение *@
         <section class="settings-form-panel">
             <div class="settings-field">
                 <label class="form-label" asp-for="Input.TimeZoneId">Часовой пояс</label>
@@ -46,17 +48,6 @@
                 <div class="form-text">Тема применяется ко всему интерфейсу.</div>
             </div>
 
-            <div class="settings-field settings-field-check">
-                <div class="form-check">
-                    <input class="form-check-input" type="checkbox" asp-for="Input.HideArchivedByDefault" id="hideArchivedByDefault" />
-                    <label class="form-check-label" for="hideArchivedByDefault" asp-for="Input.HideArchivedByDefault">Скрывать архивные записи по умолчанию</label>
-                </div>
-                <div class="form-text">В списках архив скрыт, пока не включат «Показать архивные».</div>
-            </div>
-
-        </section>
-
-        <section class="settings-form-panel">
             <div class="settings-field settings-field-inline-pair">
                 <div class="settings-field">
                     <label class="form-label" asp-for="Input.AuditRetentionDays">Хранить журнал, дней</label>
@@ -70,22 +61,41 @@
                 </div>
             </div>
 
-            <div class="settings-field">
-                <label class="form-label" asp-for="Input.DocumentationTrashRetentionDays">Корзина документации, дней</label>
-                <input class="form-control" type="number" min="1" max="365" asp-for="Input.DocumentationTrashRetentionDays" />
-                <div class="form-text">Файлы и папки, удалённые подразделением или диспетчером, хранятся в корзине столько дней, затем удаляются автоматически. Админ удаляет сразу.</div>
-            </div>
-
-            <div class="settings-field">
-                <label class="form-label" asp-for="Input.MaxAttachmentFileMb">Макс. размер вложения, МБ</label>
-                <input class="form-control" type="number" min="1" max="@(Model.Input.MaxAttachmentFileMbCap > 0 ? Model.Input.MaxAttachmentFileMbCap : 500)"
-                       asp-for="Input.MaxAttachmentFileMb" />
-                <div class="form-text">
-                    Общий лимит одного файла в заявках, документации и обращениях (1–@(Model.Input.MaxAttachmentFileMbCap > 0 ? Model.Input.MaxAttachmentFileMbCap : 500) МБ).
-                    Массовая заливка через docs-inbox — отдельный лимит.
+            <div class="settings-field settings-field-inline-pair">
+                <div class="settings-field">
+                    <label class="form-label" asp-for="Input.DocumentationTrashRetentionDays">Корзина документации, дней</label>
+                    <input class="form-control" type="number" min="1" max="365" asp-for="Input.DocumentationTrashRetentionDays" />
+                    <div class="form-text">Удалённые подразделением/диспетчером лежат в корзине, затем чистятся. Админ удаляет сразу.</div>
+                </div>
+                <div class="settings-field">
+                    <label class="form-label" asp-for="Input.MaxAttachmentFileMb">Макс. размер вложения, МБ</label>
+                    <input class="form-control" type="number" min="1" max="@attachCap"
+                           asp-for="Input.MaxAttachmentFileMb" />
+                    <div class="form-text">
+                        Заявки, документация, обращения (1–@attachCap МБ). Docs-inbox — отдельно.
+                    </div>
                 </div>
             </div>
 
+            <div class="settings-field settings-field-check">
+                <div class="form-check">
+                    <input class="form-check-input" type="checkbox" asp-for="Input.HideArchivedByDefault" id="hideArchivedByDefault" />
+                    <label class="form-check-label" for="hideArchivedByDefault" asp-for="Input.HideArchivedByDefault">Скрывать архивные записи по умолчанию</label>
+                </div>
+                <div class="form-text">В списках архив скрыт, пока не включат «Показать архивные».</div>
+            </div>
+
+            <div class="settings-field settings-field-check">
+                <div class="form-check">
+                    <input class="form-check-input" type="checkbox" asp-for="Input.DispatcherCanHardDelete" id="dispatcherCanHardDelete" />
+                    <label class="form-check-label" for="dispatcherCanHardDelete" asp-for="Input.DispatcherCanHardDelete">Диспетчер может удалять записи безвозвратно</label>
+                </div>
+                <div class="form-text">Без галочки hard-delete только у администратора.</div>
+            </div>
+        </section>
+
+        @* Правая: заявки бригады + бренд *@
+        <section class="settings-form-panel">
             <div class="settings-field">
                 <label class="form-label">Подача плановых заявок бригадой</label>
                 <div class="settings-field-inline-pair">
@@ -113,14 +123,6 @@
                     </div>
                 </div>
                 <div class="form-text">Полуоткрытые интервалы [начало, конец). Срочные заявки не ограничиваются.</div>
-            </div>
-
-            <div class="settings-field settings-field-check">
-                <div class="form-check">
-                    <input class="form-check-input" type="checkbox" asp-for="Input.DispatcherCanHardDelete" id="dispatcherCanHardDelete" />
-                    <label class="form-check-label" for="dispatcherCanHardDelete" asp-for="Input.DispatcherCanHardDelete">Диспетчер может удалять записи безвозвратно</label>
-                </div>
-                <div class="form-text">Без галочки hard-delete только у администратора.</div>
             </div>
 
             <div class="settings-field settings-field-check" id="brand-logo-field">

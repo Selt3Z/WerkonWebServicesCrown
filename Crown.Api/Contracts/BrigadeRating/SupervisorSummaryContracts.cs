@@ -1,3 +1,5 @@
+using Crown.Contracts.Import;
+
 namespace Crown.Contracts.BrigadeRating;
 
 public sealed class SupervisorViolationResponse
@@ -109,4 +111,31 @@ public sealed class SupervisorSummaryImportCommitRequest
     public int? PenaltyHoursColumn { get; set; }
     public int? FixProposalColumn { get; set; }
     public int? NoteColumn { get; set; }
+}
+
+/// <summary>Сухой прогон импорта сводки СВ — до записи в БД.</summary>
+public sealed class SupervisorSummaryImportAnalyzeResponse
+{
+    /// <summary>Непустых строк данных в файле (после шапки).</summary>
+    public int TotalRows { get; set; }
+
+    /// <summary>Подрядчик без «мастернефть» — при импорте будут в «пропущено».</summary>
+    public int SkipNotMasterneft { get; set; }
+
+    /// <summary>Строки с ошибками валидации (бригада, дата и т.д.).</summary>
+    public int ErrorRows { get; set; }
+
+    /// <summary>Строки мастернефть без ошибок (пойдут в визиты).</summary>
+    public int OkRows { get; set; }
+
+    /// <summary>Ожидаемое число новых визитов (группы скважина+бригада+дата+…).</summary>
+    public int EstimatedVisits { get; set; }
+
+    /// <summary>Уже есть в БД — при импорте дадут ошибку duplicate.</summary>
+    public int DuplicateVisits { get; set; }
+
+    /// <summary>Уникальные значения бригады, которых нет в системе.</summary>
+    public List<string> MissingBrigades { get; set; } = [];
+
+    public List<SpreadsheetImportRowError> SampleErrors { get; set; } = [];
 }

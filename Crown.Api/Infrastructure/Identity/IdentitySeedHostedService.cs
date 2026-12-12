@@ -66,7 +66,7 @@ public sealed class IdentitySeedHostedService : IHostedService
             }
         }
 
-        var adminUserName = _configuration["Seed:AdminUserName"] ?? "admin";
+        var adminUserName = LoginNormalizer.Normalize(_configuration["Seed:AdminUserName"] ?? "admin");
         var adminPassword = _configuration["Seed:AdminPassword"];
         var adminDisplayName = _configuration["Seed:AdminDisplayName"] ?? "Administrator";
 
@@ -182,8 +182,42 @@ public sealed class IdentitySeedHostedService : IHostedService
             AppSettingKeys.BrigadeEveningWindowEnd,
             AppSettingsDefaults.BrigadeEveningWindowEnd.ToString("HH:mm"),
             cancellationToken);
+        await NormalizeExistingLoginsAsync(userManager, cancellationToken);
+
         var appTimeZone = scope.ServiceProvider.GetRequiredService<AppTimeZone>();
         appTimeZone.SetTimeZoneId(timeZoneSetting.Value);
+    }
+
+    /// <summary>Существующие логины с заглавными буквами приводим к нижнему регистру.</summary>
+    private async Task NormalizeExistingLoginsAsync(
+        UserManager<ApplicationUser> userManager,
+        CancellationToken cancellationToken)
+    {
+        var users = await userManager.Users.ToListAsync(cancellationToken);
+        foreach (var user in users)
+        {
+            var lower = LoginNormalizer.Normalize(user.UserName);
+            if (lower.Length == 0 || string.Equals(user.UserName, lower, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            var previous = user.UserName;
+            var renamed = await userManager.SetUserNameAsync(user, lower);
+            if (!renamed.Succeeded)
+            {
+                _logger.LogWarning(
+                    "Failed to lowercase login {UserName}: {Errors}",
+                    previous,
+                    string.Join(", ", renamed.Errors.Select(x => x.Description)));
+                continue;
+            }
+
+            if (string.Equals(user.Email, $"{previous}@local", StringComparison.OrdinalIgnoreCase))
+            {
+                await userManager.SetEmailAsync(user, $"{lower}@local");
+            }
+        }
     }
 
     private static async Task SeedSettingIfMissingAsync(

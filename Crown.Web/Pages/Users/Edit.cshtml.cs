@@ -134,7 +134,7 @@ public sealed class UserEditModel(CrownApiClient api) : PageModel
         var isBrigade = Input.Role == AppRoles.Brigade;
         var body = new SaveUserRequest
         {
-            UserName = Input.UserName.Trim(),
+            UserName = Input.UserName.Trim().ToLowerInvariant(),
             DisplayName = Input.DisplayName.Trim(),
             BrigadeNumber = isBrigade ? Input.BrigadeNumber?.Trim() : null,
             BrigadeWorkshop = isBrigade ? Input.BrigadeWorkshop?.Trim() : null,

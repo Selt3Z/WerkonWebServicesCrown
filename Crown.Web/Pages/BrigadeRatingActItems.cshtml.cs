@@ -64,6 +64,32 @@ public sealed class BrigadeRatingActItemsModel(CrownApiClient api) : PageModel
         return Page();
     }
 
+    public async Task<IActionResult> OnGetUsagesAsync(Guid id)
+    {
+        if (!CanOperate)
+        {
+            return Forbid();
+        }
+
+        var result = await api.GetAsync<List<StoppageActItemUsage>>(
+            $"api/brigade-rating/act-items/{id}/usages",
+            HttpContext.RequestAborted);
+        if (result.IsUnauthorized)
+        {
+            return Challenge();
+        }
+
+        if (!result.Ok || result.Data is null)
+        {
+            return new JsonResult(new { message = result.Error ?? "Не удалось загрузить использования." })
+            {
+                StatusCode = 400
+            };
+        }
+
+        return new JsonResult(result.Data, CrownApiClient.JsonOptions);
+    }
+
     public async Task<IActionResult> OnPostAddAsync()
     {
         if (!CanOperate)
@@ -162,6 +188,39 @@ public sealed class BrigadeRatingActItemsModel(CrownApiClient api) : PageModel
         }
 
         return RedirectToPage(ListRoute());
+    }
+
+    public async Task<IActionResult> OnPostImportAnalyzeAsync(IFormFile? file)
+    {
+        if (!CanOperate)
+        {
+            return Forbid();
+        }
+
+        if (file is null || file.Length == 0)
+        {
+            return new JsonResult(new { error = "file_required", message = "Выберите файл." }) { StatusCode = 400 };
+        }
+
+        var result = await api.UploadFileAsync<CatalogLinesImportAnalyzeResult>(
+            "api/brigade-rating/act-items/import/analyze",
+            file,
+            "file",
+            HttpContext.RequestAborted);
+        if (result.IsUnauthorized)
+        {
+            return Challenge();
+        }
+
+        if (!result.Ok || result.Data is null)
+        {
+            return new JsonResult(new { error = "analyze_failed", message = result.Error ?? "Ошибка проверки." })
+            {
+                StatusCode = 400
+            };
+        }
+
+        return new JsonResult(result.Data, CrownApiClient.JsonOptions);
     }
 
     public async Task<IActionResult> OnPostImportAsync()

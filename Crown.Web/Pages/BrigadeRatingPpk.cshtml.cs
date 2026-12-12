@@ -38,6 +38,11 @@ public sealed class BrigadeRatingPpkModel(CrownApiClient api, AppTime time) : Pa
     [BindProperty(SupportsGet = true)]
     public int? Month { get; set; }
 
+    [BindProperty(SupportsGet = true)]
+    public Guid? BrigadeUserId { get; set; }
+
+    public string? BrigadeFilterName { get; private set; }
+
     public List<BrigadeInspectionListItem> Items { get; private set; } = [];
 
     public bool HasMore { get; private set; }
@@ -52,7 +57,17 @@ public sealed class BrigadeRatingPpkModel(CrownApiClient api, AppTime time) : Pa
         UiHelpers.BuildUrl(
             "/brigade-rating/ppk",
             ("period", period),
-            ("year", period == "year" ? Year?.ToString() : null));
+            ("year", period == "year" ? Year?.ToString() : null),
+            ("brigadeUserId", BrigadeUserId?.ToString()));
+
+    public string ClearBrigadeUrl =>
+        UiHelpers.BuildUrl(
+            "/brigade-rating/ppk",
+            ("period", Period),
+            ("from", Period == "custom" ? From?.ToString("yyyy-MM-dd") : null),
+            ("to", Period == "custom" ? To?.ToString("yyyy-MM-dd") : null),
+            ("year", Period is "month" or "year" ? Year?.ToString() : null),
+            ("month", Period == "month" ? Month?.ToString() : null));
 
     public async Task<IActionResult> OnGetAsync()
     {
@@ -91,6 +106,11 @@ public sealed class BrigadeRatingPpkModel(CrownApiClient api, AppTime time) : Pa
         Items = items;
         HasMore = hasMore;
         Error = error;
+        if (BrigadeUserId is Guid bid && bid != Guid.Empty)
+        {
+            BrigadeFilterName = items.FirstOrDefault(x => x.BrigadeUserId == bid)?.BrigadeNumber;
+        }
+
         return Page();
     }
 
@@ -131,12 +151,14 @@ public sealed class BrigadeRatingPpkModel(CrownApiClient api, AppTime time) : Pa
                 "api/brigade-rating/inspections/export.xlsx",
                 ("kind", "Ppk"),
                 ("from", From?.ToString("yyyy-MM-dd")),
-                ("to", To?.ToString("yyyy-MM-dd")))
+                ("to", To?.ToString("yyyy-MM-dd")),
+                ("brigadeUserId", BrigadeUserId?.ToString()))
             : UiHelpers.BuildUrl(
                 "api/brigade-rating/inspections/export.xlsx",
                 ("kind", "Ppk"),
                 ("from", ResolveExportFrom(Period, Year, Month, today)?.ToString("yyyy-MM-dd")),
-                ("to", ResolveExportTo(Period, Year, Month, today)?.ToString("yyyy-MM-dd")));
+                ("to", ResolveExportTo(Period, Year, Month, today)?.ToString("yyyy-MM-dd")),
+                ("brigadeUserId", BrigadeUserId?.ToString()));
 
         var response = await api.OpenDownloadAsync(url, HttpContext.RequestAborted);
         if (response is null)
@@ -170,6 +192,7 @@ public sealed class BrigadeRatingPpkModel(CrownApiClient api, AppTime time) : Pa
             ("to", Period == "custom" ? To?.ToString("yyyy-MM-dd") : null),
             ("year", Period is "month" or "year" ? Year?.ToString() : null),
             ("month", Period == "month" ? Month?.ToString() : null),
+            ("brigadeUserId", BrigadeUserId?.ToString()),
             ("skip", skip.ToString()),
             ("take", UiHelpers.PageSize.ToString()));
 

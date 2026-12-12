@@ -69,6 +69,33 @@ public sealed class BrigadeRatingSupervisorSummaryImportModel(CrownApiClient api
         return new JsonResult(result.Data, CrownApiClient.JsonOptions);
     }
 
+    public async Task<IActionResult> OnPostImportAnalyzeAsync([FromBody] SupervisorSummaryImportCommitRequest body)
+    {
+        if (!CanEnter)
+        {
+            return Forbid();
+        }
+
+        var result = await api.PostAsync<SupervisorSummaryImportAnalyzeResult>(
+            "api/brigade-rating/supervisor-summary/import/analyze",
+            body,
+            HttpContext.RequestAborted);
+        if (result.IsUnauthorized)
+        {
+            return Challenge();
+        }
+
+        if (!result.Ok || result.Data is null)
+        {
+            return new JsonResult(new { error = "analyze_failed", message = result.Error ?? "Ошибка проверки." })
+            {
+                StatusCode = 400
+            };
+        }
+
+        return new JsonResult(result.Data, CrownApiClient.JsonOptions);
+    }
+
     public async Task<IActionResult> OnPostImportCommitAsync([FromBody] SupervisorSummaryImportCommitRequest body)
     {
         if (!CanEnter)

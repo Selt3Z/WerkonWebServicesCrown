@@ -1,13 +1,21 @@
 @model List<PersonnelPerson>
+@{
+    var showOwner = ViewData["ShowPersonnelOwner"] as bool? == true;
+    var fromAll = ViewData["PersonnelFromAll"] as bool? == true;
+}
 @foreach (var p in Model)
 {
     <tr class="table-row-action @(p.IsActive ? null : "crown-row-archived")"
-        data-href="/personnel/edit/@p.Id"
+        data-href="@(fromAll ? $"/personnel/edit/{p.Id}?from=all" : $"/personnel/edit/{p.Id}")"
         tabindex="0"
         role="link"
         aria-label="Сотрудник: @p.FullName">
         <td>@p.FullName</td>
         <td>@(p.Position ?? "—")</td>
+        @if (showOwner)
+        {
+            <td>@(string.IsNullOrWhiteSpace(p.OwnerDisplayName) ? "—" : p.OwnerDisplayName)</td>
+        }
         <td>@(p.IsActive ? "Активен" : "Неактивен")</td>
     </tr>
 }

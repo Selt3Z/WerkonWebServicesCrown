@@ -20,8 +20,16 @@ using Crown.Infrastructure.Diagnostics;
 using Crown.Infrastructure.HostOps;
 using Crown.Infrastructure.Warehouse;
 using Crown.Infrastructure.Attachments;
+using Microsoft.AspNetCore.Http.Features;
+using Microsoft.AspNetCore.Server.Kestrel.Core;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// Тело больше настройки должно дойти до проверки лимита и вернуть понятную ошибку, а не оборваться.
+builder.WebHost.ConfigureKestrel(options =>
+    options.Limits.MaxRequestBodySize = AttachmentStorageOptions.HardRequestBodyBytes);
+builder.Services.Configure<FormOptions>(options =>
+    options.MultipartBodyLengthLimit = AttachmentStorageOptions.HardRequestBodyBytes);
 
 PdfFontRegistry.EnsureInitialized();
 
@@ -36,6 +44,7 @@ builder.Services.AddOpenApi();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<AuditEntryFactory>();
 builder.Services.AddScoped<AuditSaveChangesInterceptor>();
+builder.Services.AddScoped<Crown.Infrastructure.Persistence.StringLengthSaveChangesInterceptor>();
 
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
     ?? throw new InvalidOperationException(
@@ -44,7 +53,9 @@ var connectionString = builder.Configuration.GetConnectionString("DefaultConnect
 
 builder.Services.AddDbContext<AppDbContext>((serviceProvider, options) =>
     options.UseNpgsql(connectionString)
-        .AddInterceptors(serviceProvider.GetRequiredService<AuditSaveChangesInterceptor>()));
+        .AddInterceptors(
+            serviceProvider.GetRequiredService<Crown.Infrastructure.Persistence.StringLengthSaveChangesInterceptor>(),
+            serviceProvider.GetRequiredService<AuditSaveChangesInterceptor>()));
 
 builder.Services
     .AddIdentity<ApplicationUser, IdentityRole<Guid>>(options =>

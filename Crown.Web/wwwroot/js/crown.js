@@ -203,6 +203,64 @@ document.addEventListener('keydown', function (e) {
     }
 })();
 
+// Лимит вложения: не отправляем файл больше настройки и показываем ошибку у поля.
+(function () {
+    function limitError(input, message) {
+        var box = input.parentElement && input.parentElement.querySelector('.file-limit-error');
+        if (!box) {
+            box = document.createElement('div');
+            box.className = 'file-limit-error alert alert-danger mt-2 mb-0';
+            input.insertAdjacentElement('afterend', box);
+        }
+        box.textContent = message;
+        box.hidden = !message;
+    }
+
+    function oversized(input) {
+        var maxBytes = Number(input.getAttribute('data-max-bytes') || '0');
+        var maxMb = input.getAttribute('data-max-mb') || '';
+        if (!maxBytes || !input.files) {
+            return null;
+        }
+        for (var i = 0; i < input.files.length; i++) {
+            if (input.files[i].size > maxBytes) {
+                return 'Файл «' + input.files[i].name + '» слишком большой (макс. ' + maxMb + ' МБ).';
+            }
+        }
+        return null;
+    }
+
+    document.addEventListener('change', function (e) {
+        var input = e.target;
+        if (!input || input.type !== 'file' || !input.hasAttribute('data-max-bytes')) {
+            return;
+        }
+        var message = oversized(input);
+        if (message) {
+            input.value = '';
+            limitError(input, message);
+        } else {
+            limitError(input, '');
+        }
+    });
+
+    document.addEventListener('submit', function (e) {
+        var form = e.target;
+        if (!form || !form.querySelectorAll) {
+            return;
+        }
+        var inputs = form.querySelectorAll('input[type=file][data-max-bytes]');
+        for (var i = 0; i < inputs.length; i++) {
+            var message = oversized(inputs[i]);
+            if (message) {
+                e.preventDefault();
+                limitError(inputs[i], message);
+                return;
+            }
+        }
+    });
+})();
+
 // Фильтры (GET): select/checkbox — сразу submit. POST-формы с list-filters не трогаем.
 document.addEventListener('change', function (e) {
     var el = e.target;

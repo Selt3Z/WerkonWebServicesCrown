@@ -7,7 +7,18 @@
 
 <div class="crown-page-head">
     <h1 class="section-title">Обращение</h1>
-    <a class="btn btn-outline-secondary" href="/admin/feedback">К списку</a>
+    <div class="crown-page-head-actions">
+        @if (item is not null)
+        {
+            <form method="post" asp-page-handler="Delete" asp-route-id="@item.Id" class="crown-op-form">
+                <button type="submit" class="btn btn-outline-danger"
+                        data-confirm="Удалить обращение безвозвратно? Переписка и файлы тоже удалятся.">
+                    Удалить
+                </button>
+            </form>
+        }
+        <a class="btn btn-outline-secondary" href="/admin/feedback">К списку</a>
+    </div>
 </div>
 
 @if (!string.IsNullOrEmpty(Model.Error))

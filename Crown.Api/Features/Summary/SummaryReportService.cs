@@ -162,6 +162,119 @@ public sealed class SummaryReportService
         };
     }
 
+    /// <summary>Сводка по всем заявкам: каждая заявка считается один раз.</summary>
+    public async Task<SummaryResponse> BuildAllAsync(
+        string? period,
+        int? year,
+        int? month,
+        CancellationToken cancellationToken = default)
+    {
+        var normalizedPeriod = NormalizePeriod(period);
+        var (startUtc, endUtc, startLocal, endLocal) = GetPeriodRange(normalizedPeriod, year, month);
+        var (prevStartUtc, prevEndUtc, prevStartLocal, prevEndLocal) =
+            GetPreviousPeriodRange(normalizedPeriod, startLocal, endLocal);
+
+        var start = ToOffset(startUtc);
+        var end = ToOffset(endUtc);
+        var prevStart = ToOffset(prevStartUtc);
+        var prevEnd = ToOffset(prevEndUtc);
+        var now = DateTimeOffset.UtcNow;
+
+        var periodRows = await LoadAllAsync(start, end, cancellationToken);
+        var previousRows = await LoadAllAsync(prevStart, prevEnd, cancellationToken);
+        var openRows = await LoadAllOpenSnapshotAsync(cancellationToken);
+
+        var outgoing = periodRows;
+        var incoming = periodRows.Where(x => x.ExecutorUserId is not null).ToList();
+        var prevOutgoing = previousRows;
+        var prevIncoming = previousRows.Where(x => x.ExecutorUserId is not null).ToList();
+
+        var completedOutgoing = outgoing.Count(x => x.Status == ServiceRequestStatus.Completed);
+        var completedIncoming = incoming.Count(x => x.Status == ServiceRequestStatus.Completed);
+        var completedTotal = periodRows.Count(x => x.Status == ServiceRequestStatus.Completed);
+        var prevCompletedTotal = previousRows.Count(x => x.Status == ServiceRequestStatus.Completed);
+        var total = periodRows.Count;
+        var prevTotal = previousRows.Count;
+        var roleTotal = outgoing.Count + incoming.Count;
+
+        var reactionHours = incoming
+            .Where(x => x.ReactionAt is not null)
+            .Select(x => (decimal)(x.ReactionAt!.Value - x.SubmittedAt).TotalHours)
+            .Where(h => h >= 0)
+            .ToList();
+        var completionHours = incoming
+            .Where(x => x.Status == ServiceRequestStatus.Completed && x.CompletedAt is not null)
+            .Select(x => (decimal)(x.CompletedAt!.Value - x.SubmittedAt).TotalHours)
+            .Where(h => h >= 0)
+            .ToList();
+
+        var openOutgoing = openRows.Where(x => IsOpenOutgoing(x.Status)).ToList();
+        var openIncoming = openRows.Where(x => x.ExecutorUserId is not null && IsOpenIncoming(x.Status)).ToList();
+
+        var initiators = await _users.GetUsersInRoleAsync(AppRoles.Department);
+        var availableUsers = initiators
+            .Where(x => x.IsActive)
+            .OrderBy(x => x.DisplayName)
+            .ThenBy(x => x.UserName)
+            .Select(x => new SummaryUserOptionResponse
+            {
+                Id = x.Id,
+                UserName = x.UserName ?? string.Empty,
+                DisplayName = UserDisplay.Format(x)
+            })
+            .ToList();
+
+        return new SummaryResponse
+        {
+            Period = normalizedPeriod,
+            PeriodStart = startLocal,
+            PeriodEnd = endLocal,
+            UserId = Guid.Empty,
+            UserDisplayName = "Все",
+            AvailableUsers = availableUsers,
+            OutgoingCount = outgoing.Count,
+            IncomingCount = incoming.Count,
+            TotalCount = total,
+            CompletedOutgoingCount = completedOutgoing,
+            CompletedIncomingCount = completedIncoming,
+            CompletedTotalCount = completedTotal,
+            CompletionRatePercent = Percent(completedTotal, total),
+            OutgoingSharePercent = Percent(outgoing.Count, roleTotal),
+            IncomingSharePercent = Percent(incoming.Count, roleTotal),
+            AverageReactionHours = reactionHours.Count == 0 ? null : Math.Round(reactionHours.Average(), 1),
+            AverageCompletionHours = completionHours.Count == 0 ? null : Math.Round(completionHours.Average(), 1),
+            OpenOutgoingCount = openOutgoing.Count,
+            OpenIncomingCount = openIncoming.Count,
+            OverdueOutgoingCount = openOutgoing.Count(x => x.DueAt < now),
+            OverdueIncomingCount = openIncoming.Count(x => x.DueAt < now),
+            WaitingAcceptIncomingCount = openIncoming.Count(x => x.Status == ServiceRequestStatus.Submitted),
+            UnacknowledgedIncomingCount = openIncoming.Count(x => !x.Acknowledged),
+            ReturnedOutgoingCount = openOutgoing.Count(x => x.Status == ServiceRequestStatus.Returned),
+            UrgentPeriodCount = periodRows.Count(x => x.IsUrgent),
+            OpenUrgentCount = openOutgoing.Concat(openIncoming).GroupBy(x => x.Id).Count(g => g.First().IsUrgent),
+            ComplaintsPeriodCount = periodRows.Count(x => x.HasComplaint),
+            OutgoingStatusBreakdown = Breakdown(outgoing),
+            IncomingStatusBreakdown = Breakdown(incoming),
+            KindBreakdown = new SummaryKindBreakdownResponse
+            {
+                OtherCount = periodRows.Count(x => x.Kind == ServiceRequestKind.Other),
+                EquipmentCount = periodRows.Count(x => x.Kind == ServiceRequestKind.Equipment),
+                SpecTechCount = periodRows.Count(x => x.Kind == ServiceRequestKind.SpecTech)
+            },
+            PeriodComparison = new SummaryPeriodComparisonResponse
+            {
+                PreviousPeriodStart = prevStartLocal,
+                PreviousPeriodEnd = prevEndLocal,
+                PreviousOutgoingCount = prevOutgoing.Count,
+                PreviousIncomingCount = prevIncoming.Count,
+                PreviousTotalCount = prevTotal,
+                PreviousCompletedTotalCount = prevCompletedTotal,
+                PreviousCompletionRatePercent = Percent(prevCompletedTotal, prevTotal)
+            },
+            DailyTrend = BuildDailyTrend(periodRows, Guid.Empty, normalizedPeriod, startLocal, endLocal)
+        };
+    }
+
     public static string NormalizePeriod(string? period) =>
         (period ?? "today").Trim().ToLowerInvariant() switch
         {
@@ -190,6 +303,51 @@ public sealed class SummaryReportService
         return await _db.ServiceRequests.AsNoTracking()
             .Where(x => x.SubmittedAt >= start && x.SubmittedAt < end)
             .Where(x => x.InitiatorUserId == userId || x.ExecutorUserId == userId)
+            .Select(x => new RequestSnap(
+                x.Id,
+                x.InitiatorUserId,
+                x.ExecutorUserId,
+                x.Status,
+                x.Kind,
+                x.IsUrgent,
+                x.SubmittedAt,
+                x.DueAt,
+                x.ReactionAt,
+                x.CompletedAt,
+                x.Acknowledged,
+                x.ComplaintText != null && x.ComplaintText != ""))
+            .ToListAsync(cancellationToken);
+    }
+
+    private async Task<List<RequestSnap>> LoadAllAsync(
+        DateTimeOffset start,
+        DateTimeOffset end,
+        CancellationToken cancellationToken)
+    {
+        return await _db.ServiceRequests.AsNoTracking()
+            .Where(x => x.SubmittedAt >= start && x.SubmittedAt < end)
+            .Select(x => new RequestSnap(
+                x.Id,
+                x.InitiatorUserId,
+                x.ExecutorUserId,
+                x.Status,
+                x.Kind,
+                x.IsUrgent,
+                x.SubmittedAt,
+                x.DueAt,
+                x.ReactionAt,
+                x.CompletedAt,
+                x.Acknowledged,
+                x.ComplaintText != null && x.ComplaintText != ""))
+            .ToListAsync(cancellationToken);
+    }
+
+    private async Task<List<RequestSnap>> LoadAllOpenSnapshotAsync(CancellationToken cancellationToken)
+    {
+        return await _db.ServiceRequests.AsNoTracking()
+            .Where(x => x.Status == ServiceRequestStatus.Submitted
+                        || x.Status == ServiceRequestStatus.InProgress
+                        || x.Status == ServiceRequestStatus.Returned)
             .Select(x => new RequestSnap(
                 x.Id,
                 x.InitiatorUserId,
@@ -254,10 +412,10 @@ public sealed class SummaryReportService
 
                 if (row.Status == ServiceRequestStatus.Completed
                     && row.CompletedAt is { } completedAt
-                    && (row.InitiatorUserId == userId || row.ExecutorUserId == userId))
-                {
-                    var completedLocal = DateOnly.FromDateTime(_time.FromUtc(completedAt.UtcDateTime));
-                    if (completedLocal.Year == startLocal.Year)
+                && (userId == Guid.Empty || row.InitiatorUserId == userId || row.ExecutorUserId == userId))
+            {
+                var completedLocal = DateOnly.FromDateTime(_time.FromUtc(completedAt.UtcDateTime));
+                if (completedLocal.Year == startLocal.Year)
                     {
                         completedByMonth[completedLocal.Month] =
                             completedByMonth.GetValueOrDefault(completedLocal.Month) + 1;
@@ -295,7 +453,7 @@ public sealed class SummaryReportService
 
             if (row.Status == ServiceRequestStatus.Completed
                 && row.CompletedAt is { } completedAt
-                && (row.InitiatorUserId == userId || row.ExecutorUserId == userId))
+                && (userId == Guid.Empty || row.InitiatorUserId == userId || row.ExecutorUserId == userId))
             {
                 var completedLocal = DateOnly.FromDateTime(_time.FromUtc(completedAt.UtcDateTime));
                 completedByDay[completedLocal] = completedByDay.GetValueOrDefault(completedLocal) + 1;

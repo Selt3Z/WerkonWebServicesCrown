@@ -14,6 +14,57 @@
     <div class="alert alert-danger">@Model.Error</div>
 }
 
+<form method="get" class="list-filters mb-3" id="users-filters">
+    <div class="filter-field filter-field-inline">
+        <label class="form-label" for="users-role">Роль</label>
+        <select id="users-role" class="form-select" name="role" onchange="this.form.requestSubmit()">
+            <option value="">Все роли</option>
+            @foreach (var role in AppRoles.All)
+            {
+                if (Model.Role == role)
+                {
+                    <option value="@role" selected>@AppRoles.Display(role)</option>
+                }
+                else
+                {
+                    <option value="@role">@AppRoles.Display(role)</option>
+                }
+            }
+        </select>
+    </div>
+    <div class="filter-field filter-field-inline">
+        <label class="form-label" for="users-activity-sort">Сортировка</label>
+        <select id="users-activity-sort" class="form-select">
+            @if (Model.Sort != "activity")
+            {
+                <option value="" selected>По логину</option>
+            }
+            else
+            {
+                <option value="">По логину</option>
+            }
+            @if (Model.Sort == "activity" && Model.Dir == "desc")
+            {
+                <option value="desc" selected>Активность: сначала недавние</option>
+            }
+            else
+            {
+                <option value="desc">Активность: сначала недавние</option>
+            }
+            @if (Model.Sort == "activity" && Model.Dir == "asc")
+            {
+                <option value="asc" selected>Активность: сначала давние</option>
+            }
+            else
+            {
+                <option value="asc">Активность: сначала давние</option>
+            }
+        </select>
+    </div>
+    <input type="hidden" name="sort" id="users-sort" value="@Model.Sort" />
+    <input type="hidden" name="dir" id="users-dir" value="@Model.Dir" />
+</form>
+
 <div class="crown-table-wrap schedule-desktop-table">
     <table class="table crown-table users-list-table">
         <colgroup>
@@ -30,12 +81,14 @@
             <th>Имя</th>
             <th>Роль</th>
             <th>Статус</th>
-            <th>Активность</th>
+            <th>
+                <a class="crown-sort-link @(Model.Sort == "activity" ? "is-active" : null)" href="@Model.ActivitySortUrl">Активность@(UiHelpers.SortMark("activity", Model.Sort, Model.Dir))</a>
+            </th>
             <th></th>
         </tr>
         </thead>
         <tbody data-infinite-scroll
-               data-more-url="@UiHelpers.BuildUrl("/users", ("handler", "More"))"
+               data-more-url="@Model.MoreUrl("More")"
                data-skip="@Model.Items.Count"
                data-has-more="@(Model.HasMore ? "true" : "false")">
         @if (Model.Items.Count == 0 && string.IsNullOrEmpty(Model.Error))
@@ -52,7 +105,7 @@
 
 <div class="schedule-mobile-cards"
      data-infinite-scroll
-     data-more-url="@UiHelpers.BuildUrl("/users", ("handler", "MoreCards"))"
+     data-more-url="@Model.MoreUrl("MoreCards")"
      data-skip="@Model.Items.Count"
      data-has-more="@(Model.HasMore ? "true" : "false")">
     @if (Model.Items.Count == 0 && string.IsNullOrEmpty(Model.Error))
@@ -83,6 +136,9 @@
             <input type="hidden" name="id" id="user-delete-id" />
             <input type="hidden" name="userName" id="user-delete-name" />
             <input type="hidden" name="confirmation" id="user-delete-confirmation" />
+            <input type="hidden" name="role" value="@Model.Role" />
+            <input type="hidden" name="sort" value="@Model.Sort" />
+            <input type="hidden" name="dir" value="@Model.Dir" />
         </form>
     </div>
 </div>
@@ -124,6 +180,22 @@
     submit.disabled = true;
     dialog.hidden = false;
     input.focus();
+  });
+
+  const activitySort = document.getElementById('users-activity-sort');
+  activitySort?.addEventListener('change', () => {
+    const form = document.getElementById('users-filters');
+    const sort = document.getElementById('users-sort');
+    const dir = document.getElementById('users-dir');
+    if (!form || !sort || !dir) return;
+    if (activitySort.value === 'asc' || activitySort.value === 'desc') {
+      sort.value = 'activity';
+      dir.value = activitySort.value;
+    } else {
+      sort.value = '';
+      dir.value = '';
+    }
+    form.requestSubmit();
   });
 
   input.addEventListener('input', sync);

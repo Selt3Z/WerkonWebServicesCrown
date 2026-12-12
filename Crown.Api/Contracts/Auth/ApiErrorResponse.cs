@@ -7,4 +7,7 @@ public sealed class ApiErrorResponse
     public List<string> Codes { get; set; } = [];
 
     public string Message { get; set; } = string.Empty;
+
+    /// <summary>Технические подробности необработанной ошибки: тип, текст, SQLSTATE, место.</summary>
+    public string? Details { get; set; }
 }

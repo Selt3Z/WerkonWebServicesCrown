@@ -92,6 +92,39 @@ public sealed class BrigadeRatingInspectionImportModel(CrownApiClient api) : Pag
         return new JsonResult(result.Data, CrownApiClient.JsonOptions);
     }
 
+    public async Task<IActionResult> OnPostImportAnalyzeAsync([FromBody] SpreadsheetImportCommitRequest body)
+    {
+        if (!CanEnter)
+        {
+            return Forbid();
+        }
+
+        if (!TryResolve(Kind, out _, out _, out _, out var apiKind))
+        {
+            return NotFound();
+        }
+
+        body.InspectionKind = apiKind;
+        var result = await api.PostAsync<SpreadsheetImportAnalyzeResult>(
+            "api/brigade-rating/inspections/import/analyze",
+            body,
+            HttpContext.RequestAborted);
+        if (result.IsUnauthorized)
+        {
+            return Challenge();
+        }
+
+        if (!result.Ok || result.Data is null)
+        {
+            return new JsonResult(new { error = "analyze_failed", message = result.Error ?? "Ошибка проверки." })
+            {
+                StatusCode = 400
+            };
+        }
+
+        return new JsonResult(result.Data, CrownApiClient.JsonOptions);
+    }
+
     public async Task<IActionResult> OnPostImportCommitAsync([FromBody] SpreadsheetImportCommitRequest body)
     {
         if (!CanEnter)
@@ -146,6 +179,12 @@ public sealed class BrigadeRatingInspectionImportModel(CrownApiClient api) : Pag
                 title = "ПДК";
                 kindSlug = "pdk";
                 apiKind = "Pdk";
+                return true;
+            case "okn":
+                kind = BrigadeInspectionKind.Okn;
+                title = "ОКН";
+                kindSlug = "okn";
+                apiKind = "Okn";
                 return true;
             case "pbiot":
                 kind = BrigadeInspectionKind.Pbiot;
