@@ -58,12 +58,21 @@
         }
     }
 
-    async Task OrgOptions(IReadOnlyList<RequestAssignee> orgs, Guid? selectedId, string emptyLabel)
+    async Task OrgOptions(IReadOnlyList<RequestAssignee> orgs, Guid? selectedId, string emptyLabel, bool addCustomerSelected)
     {
         <option value="">@emptyLabel</option>
+        @* «Добавить заказчика» — первый реальный пункт, пустой плейсхолдер остаётся выбранным по умолчанию. *@
+        if (addCustomerSelected)
+        {
+            <option value="@BrigadeRatingStoppageModel.AddCustomerValue" selected>Добавить заказчика</option>
+        }
+        else
+        {
+            <option value="@BrigadeRatingStoppageModel.AddCustomerValue">Добавить заказчика</option>
+        }
         foreach (var u in orgs)
         {
-            if (selectedId == u.Id)
+            if (!addCustomerSelected && selectedId == u.Id)
             {
                 <option value="@u.Id" selected data-name="@u.DisplayName">@u.DisplayName</option>
             }
@@ -208,10 +217,14 @@
 
         @* ---------- Остановка ---------- *@
         <div class="mb-2 @Hid("stoppage")" data-mode="stoppage">
-            <label class="form-label" for="stopped-by-dept"><span class="form-label-line">Кто остановил <span class="crown-req">*</span></span></label>
-            <select class="form-select" asp-for="Input.StoppedByUserId" id="stopped-by-dept" required>
-                @{ await OrgOptions(Model.StopperOrgs, Model.Input.StoppedByUserId, "— выберите подразделение / заказчика —"); }
+            <label class="form-label" for="stopped-by-dept"><span class="form-label-line">Кто остановил</span></label>
+            <select class="form-select" asp-for="Input.StoppedByUserId" id="stopped-by-dept">
+                @{ await OrgOptions(Model.StopperOrgs, Model.Input.StoppedByUserId, "— выберите подразделение / заказчика —", Model.AddStopperCustomer); }
             </select>
+            <input class="form-control mt-1 @(Model.AddStopperCustomer ? null : "d-none")" type="text"
+                   name="Input.NewStopperCustomerName" id="stopped-by-customer-name"
+                   value="@Model.Input.NewStopperCustomerName" placeholder="Название заказчика"
+                   maxlength="200" autocomplete="off" />
         </div>
         <div class="mb-2 @Hid("stoppage")" data-mode="stoppage">
             <label class="form-label" for="stopped-by-person"><span class="form-label-line">ФИО / должность</span></label>
@@ -224,7 +237,7 @@
                         Model.Input.StoppedByName,
                         null,
                         showLegacy: Model.Input.StoppedByUserId is null,
-                        canAdd: Model.Input.StoppedByUserId is not null,
+                        canAdd: Model.Input.StoppedByUserId is not null || Model.AddStopperCustomer,
                         addPending: Model.IsAddPending("Input.StoppedByPersonId"));
                 }
             </select>
@@ -266,13 +279,17 @@
         </div>
 
         <div class="mb-2 @Hid("inspection")" data-mode="inspection">
-            <label class="form-label" for="checker-dept"><span class="form-label-line">Подразделение проверяющего <span class="crown-req">*</span></span></label>
-            <select class="form-select" asp-for="Input.DepartmentUserId" id="checker-dept" required>
-                @{ await OrgOptions(Model.Departments, Model.Input.DepartmentUserId, "— выберите подразделение —"); }
+            <label class="form-label" for="checker-dept"><span class="form-label-line">Подразделение проверяющего</span></label>
+            <select class="form-select" asp-for="Input.DepartmentUserId" id="checker-dept">
+                @{ await OrgOptions(Model.Departments, Model.Input.DepartmentUserId, "— выберите подразделение / заказчика —", Model.AddCheckerCustomer); }
             </select>
+            <input class="form-control mt-1 @(Model.AddCheckerCustomer ? null : "d-none")" type="text"
+                   name="Input.NewCheckerCustomerName" id="checker-customer-name"
+                   value="@Model.Input.NewCheckerCustomerName" placeholder="Название заказчика"
+                   maxlength="200" autocomplete="off" />
         </div>
         <div class="mb-2 @Hid("inspection")" data-mode="inspection">
-            <label class="form-label" for="checker-person"><span class="form-label-line">ФИО / должность проверяющего <span class="crown-req">*</span></span></label>
+            <label class="form-label" for="checker-person"><span class="form-label-line">ФИО / должность проверяющего</span></label>
             <input type="hidden" asp-for="Input.CheckerName" id="checker-name" data-reset />
             <input type="hidden" asp-for="Input.CheckerPosition" id="checker-position" data-reset />
             <select class="form-select" asp-for="Input.CheckerPersonId" id="checker-person">
@@ -283,7 +300,7 @@
                         Model.Input.CheckerName,
                         Model.Input.CheckerPosition,
                         showLegacy: true,
-                        canAdd: Model.Input.DepartmentUserId is not null,
+                        canAdd: Model.Input.DepartmentUserId is not null || Model.AddCheckerCustomer,
                         addPending: Model.IsAddPending("Input.CheckerPersonId"));
                 }
             </select>
@@ -566,7 +583,7 @@
      * При выборе «Добавить» показываются поля Должность + ФИО; сотрудник создаётся на сервере при сохранении.
      */
     function personBlock(cfg) {
-        const { select, nameHidden, posHidden, addBox, owner, fallback } = cfg;
+        const { select, nameHidden, posHidden, addBox, owner, fallback, orgSelected } = cfg;
         let token = 0;
 
         function sync() {
@@ -599,7 +616,8 @@
         async function reload() {
             const my = ++token; // защита от гонки: учитываем только последний запрос
             const ownerId = owner();
-            fill([], !!ownerId);
+            // «Добавить заказчика» — владельца ещё нет, но пункт «Добавить» человека уже можно показать.
+            fill([], orgSelected ? orgSelected() : !!ownerId);
             sync();
             if (!ownerId) return;
             const people = await fetchJson(`/brigade-rating/stoppage?handler=Personnel&ownerUserId=${encodeURIComponent(ownerId)}`);
@@ -631,7 +649,8 @@
         select: $('stopped-by-person'),
         nameHidden: $('stopped-by-name'),
         addBox: $('stopped-by-add'),
-        owner: () => $('stopped-by-dept').value,
+        owner: () => orgOwnerId($('stopped-by-dept')),
+        orgSelected: () => !!$('stopped-by-dept').value,
         fallback: () => deptName($('stopped-by-dept'))
     });
     const checker = personBlock({
@@ -639,12 +658,29 @@
         nameHidden: $('checker-name'),
         posHidden: $('checker-position'),
         addBox: $('checker-add'),
-        owner: () => $('checker-dept').value,
+        owner: () => orgOwnerId($('checker-dept')),
+        orgSelected: () => !!$('checker-dept').value,
         fallback: () => ''
     });
 
-    $('stopped-by-dept').addEventListener('change', () => stopper.reload());
-    $('checker-dept').addEventListener('change', () => checker.reload());
+    const ADD_CUSTOMER = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(BrigadeRatingStoppageModel.AddCustomerValue));
+    function orgOwnerId(select) {
+        const v = select.value;
+        return !v || v === ADD_CUSTOMER ? '' : v;
+    }
+    function syncCustomerName(selectId, inputId) {
+        const input = $(inputId);
+        const on = $(selectId).value === ADD_CUSTOMER;
+        input.classList.toggle('d-none', !on);
+        if (!on) input.value = '';
+    }
+
+    function onOrgChange(selectId, nameId, block) {
+        syncCustomerName(selectId, nameId);
+        block.reload();
+    }
+    $('stopped-by-dept').addEventListener('change', () => onOrgChange('stopped-by-dept', 'stopped-by-customer-name', stopper));
+    $('checker-dept').addEventListener('change', () => onOrgChange('checker-dept', 'checker-customer-name', checker));
 
     // ---------- Ответственный за устранение (ПБиОТ): персонал бригад цеха ----------
     const respSelect = $('fix-responsible-select');
@@ -774,14 +810,25 @@
         if (!hasRemark) {
             return mode === 'inspection' ? 'Добавьте хотя бы одно нарушение.' : 'Добавьте хотя бы один пункт акта.';
         }
-        if (mode === 'inspection') {
-            if (checker.select.value === ADD) {
-                if (form.querySelector('[name="Input.NewCheckerFullName"]').value.trim() === '') {
-                    return 'Укажите ФИО проверяющего.';
-                }
-            } else if (!checker.select.value && $('checker-name').value.trim() === '') {
-                return 'Укажите проверяющего.';
+        if (mode === 'inspection' && $('checker-dept').value === ADD_CUSTOMER
+            && $('checker-customer-name').value.trim() === '') {
+            return 'Укажите название заказчика.';
+        }
+        if (mode === 'stoppage' && $('stopped-by-dept').value === ADD_CUSTOMER
+            && $('stopped-by-customer-name').value.trim() === '') {
+            return 'Укажите название заказчика.';
+        }
+        if (mode === 'inspection' && checker.select.value === ADD) {
+            // «Добавить» без подразделения некуда записать в персонал.
+            if (!$('checker-dept').value) {
+                return 'Сначала выберите подразделение проверяющего.';
             }
+            if (form.querySelector('[name="Input.NewCheckerFullName"]').value.trim() === '') {
+                return 'Укажите ФИО проверяющего.';
+            }
+        }
+        if (mode === 'stoppage' && stopper.select.value === ADD && !$('stopped-by-dept').value) {
+            return 'Сначала выберите, кто остановил.';
         }
         return null;
     }
@@ -844,6 +891,8 @@
         master.reset();
         stopper.reset();
         checker.reset();
+        syncCustomerName('stopped-by-dept', 'stopped-by-customer-name');
+        syncCustomerName('checker-dept', 'checker-customer-name');
         respSelect.innerHTML = '<option value="">— не выбран —</option>';
         respName.value = '';
         respLoadedFor = '';
@@ -864,6 +913,8 @@
 
     // ---------- Инициализация ----------
     applyVisibility();
+    syncCustomerName('stopped-by-dept', 'stopped-by-customer-name');
+    syncCustomerName('checker-dept', 'checker-customer-name');
     [master, stopper, checker].forEach(b => {
         // Показать блок «Добавить», если после ошибки сервера в селекте остался этот пункт.
         b.addBox.classList.toggle('d-none', b.select.value !== ADD);

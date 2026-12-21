@@ -15,7 +15,15 @@ public sealed class UserEditModel(CrownApiClient api) : PageModel
 
     public Guid? UserId { get; private set; }
 
+    /// <summary>Пришли со страницы заказчиков: создание или правка роли Заказчик.</summary>
+    [BindProperty(SupportsGet = true)]
+    public bool Customer { get; set; }
+
     public bool IsNew => UserId is null;
+
+    public bool CustomerContext => Customer || Input.Role == AppRoles.Customer;
+
+    public string ListUrl => CustomerContext ? "/users/customers" : "/users";
 
     /// <summary>При смене собственного пароля API требует текущий.</summary>
     public bool IsSelf =>
@@ -48,8 +56,20 @@ public sealed class UserEditModel(CrownApiClient api) : PageModel
     public async Task<IActionResult> OnGetAsync(Guid? id)
     {
         UserId = id;
+        // Ссылка со страницы заказчиков: ?customer=1, стандартный bool биндер такое не берёт.
+        if (!Customer && Request.Query.TryGetValue("customer", out var customerFlag)
+            && (customerFlag == "1" || string.Equals(customerFlag, "true", StringComparison.OrdinalIgnoreCase)))
+        {
+            Customer = true;
+        }
+
         if (id is null)
         {
+            if (Customer)
+            {
+                Input.Role = AppRoles.Customer;
+            }
+
             return Page();
         }
 
@@ -71,6 +91,7 @@ public sealed class UserEditModel(CrownApiClient api) : PageModel
         }
 
         ApplyUser(result.Data);
+        Customer = result.Data.Role == AppRoles.Customer;
         return Page();
     }
 
@@ -160,8 +181,8 @@ public sealed class UserEditModel(CrownApiClient api) : PageModel
             return Page();
         }
 
-        TempData["Ok"] = "Пользователь сохранён.";
-        return Redirect("/users");
+        TempData["Ok"] = Input.Role == AppRoles.Customer ? "Заказчик сохранён." : "Пользователь сохранён.";
+        return Redirect(Input.Role == AppRoles.Customer ? "/users/customers" : "/users");
     }
 
     private void ApplyUser(UserListItem user)

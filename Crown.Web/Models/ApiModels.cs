@@ -52,6 +52,7 @@ public sealed class CurrentUserResponse
     public bool CanViewWarehouse { get; set; }
     public bool CanViewSummary { get; set; }
     public bool CanViewAllRequests { get; set; }
+    public bool CanManageAllPersonnel { get; set; }
     public bool CanViewBrigadeRating { get; set; }
     public bool CanOperateBrigadeRating { get; set; }
     public bool DocumentationEnabled { get; set; }
@@ -623,6 +624,7 @@ public sealed class DepartmentPermissionUser
     public bool CanViewWarehouse { get; set; }
     public bool CanViewSummary { get; set; }
     public bool CanViewAllRequests { get; set; }
+    public bool CanManageAllPersonnel { get; set; }
     public bool CanViewBrigadeRating { get; set; }
     public bool CanOperateBrigadeRating { get; set; }
     public bool DocumentationEnabled { get; set; }
@@ -644,6 +646,7 @@ public sealed class DepartmentPermissionUserToggle
     public bool CanViewWarehouse { get; set; }
     public bool CanViewSummary { get; set; }
     public bool CanViewAllRequests { get; set; }
+    public bool CanManageAllPersonnel { get; set; }
     public bool CanViewBrigadeRating { get; set; }
     public bool CanOperateBrigadeRating { get; set; }
     public bool DocumentationEnabled { get; set; }
@@ -1292,6 +1295,22 @@ public sealed class FeedbackListItem
     public int AttachmentCount { get; set; }
     public int MessageCount { get; set; }
     public bool HasStaffReply { get; set; }
+    public bool Shared { get; set; }
+    public int ViewerCount { get; set; }
+}
+
+public sealed class FeedbackViewerItem
+{
+    public Guid UserId { get; set; }
+    public string DisplayName { get; set; } = string.Empty;
+    public DateTimeOffset GrantedAt { get; set; }
+}
+
+public sealed class FeedbackShareCandidate
+{
+    public Guid Id { get; set; }
+    public string DisplayName { get; set; } = string.Empty;
+    public string UserName { get; set; } = string.Empty;
 }
 
 public sealed class FeedbackDetail

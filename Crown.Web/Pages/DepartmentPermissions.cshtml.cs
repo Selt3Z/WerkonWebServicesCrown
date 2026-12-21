@@ -36,6 +36,7 @@ public sealed class DepartmentPermissionsModel(CrownApiClient api) : PageModel
                 CanViewWarehouse = r.CanViewWarehouse,
                 CanViewSummary = r.CanViewSummary,
                 CanViewAllRequests = r.CanViewAllRequests,
+                CanManageAllPersonnel = r.CanManageAllPersonnel,
                 CanViewBrigadeRating = r.CanViewBrigadeRating,
                 CanOperateBrigadeRating = r.CanOperateBrigadeRating,
                 DocumentationEnabled = r.DocumentationEnabled
@@ -90,6 +91,7 @@ public sealed class DepartmentPermissionsModel(CrownApiClient api) : PageModel
             CanViewWarehouse = u.CanViewWarehouse,
             CanViewSummary = u.CanViewSummary,
             CanViewAllRequests = u.CanViewAllRequests,
+            CanManageAllPersonnel = u.CanManageAllPersonnel,
             CanViewBrigadeRating = u.CanViewBrigadeRating,
             CanOperateBrigadeRating = u.CanOperateBrigadeRating,
             DocumentationEnabled = u.DocumentationEnabled
@@ -108,6 +110,7 @@ public sealed class DepartmentPermissionsModel(CrownApiClient api) : PageModel
         public bool CanViewWarehouse { get; set; }
         public bool CanViewSummary { get; set; }
         public bool CanViewAllRequests { get; set; }
+        public bool CanManageAllPersonnel { get; set; }
         public bool CanViewBrigadeRating { get; set; }
         public bool CanOperateBrigadeRating { get; set; }
         public bool DocumentationEnabled { get; set; }

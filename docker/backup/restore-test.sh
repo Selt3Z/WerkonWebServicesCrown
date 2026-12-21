@@ -7,7 +7,8 @@ set -eu
 BACKUP_ROOT="${BACKUP_DIR:-/backups}"
 DAILY_DIR="${BACKUP_ROOT}/daily"
 
-LATEST="$(ls -1t "${DAILY_DIR}"/ratchet-*.sql.gz 2>/dev/null | head -n 1)"
+# Сначала новые crown-*, иначе старые ratchet-* (и вариант с подчёркиванием).
+LATEST="$(ls -1t "${DAILY_DIR}"/crown-[0-9]*.sql.gz "${DAILY_DIR}"/ratchet-*.sql.gz 2>/dev/null | head -n 1)"
 
 if [ -z "${LATEST}" ]; then
     LATEST="$(ls -1t "${DAILY_DIR}"/ratchet_*.sql.gz 2>/dev/null | head -n 1)"
@@ -18,7 +19,7 @@ if [ -z "${LATEST}" ]; then
     exit 1
 fi
 
-TEST_DB="${RESTORE_TEST_DB:-ratchet_restore_test}"
+TEST_DB="${RESTORE_TEST_DB:-crown_restore_test}"
 
 echo "[restore-test] latest backup: ${LATEST}"
 echo "[restore-test] target database: ${TEST_DB}"

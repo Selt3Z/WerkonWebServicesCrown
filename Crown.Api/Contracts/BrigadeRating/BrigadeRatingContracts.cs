@@ -167,6 +167,12 @@ public sealed class SaveStoppageRemarkRequest
     public bool IsResolved { get; set; }
 }
 
+/// <summary>Создание заказчика из формы остановки/проверки: только название.</summary>
+public sealed class CreateRatingCustomerRequest
+{
+    public string? DisplayName { get; set; }
+}
+
 public sealed class SaveBrigadeStoppageRequest
 {
     public Guid BrigadeUserId { get; set; }

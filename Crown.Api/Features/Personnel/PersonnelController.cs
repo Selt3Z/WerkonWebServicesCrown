@@ -14,7 +14,7 @@ namespace Crown.Features.Personnel;
 
 /// <summary>
 /// Персонал подразделений (мастера и т.п.; per-user OwnerUserId, без логина).
-/// Подразделение ведёт свой список; админ/диспетчер — чужие (своего нет).
+/// Подразделение ведёт свой список; админ/диспетчер и право «Персонал всех» — чужие.
 /// </summary>
 [ApiController]
 [Route("api/personnel")]
@@ -43,18 +43,19 @@ public sealed class PersonnelController : ControllerBase
         [FromQuery] int? take = null,
         CancellationToken cancellationToken = default)
     {
-        if (!TryResolveOwnerScope(ownerUserId, out var scopeOwnerId, out var error))
+        var canManageAll = await CanManageAllPersonnelAsync();
+        if (!TryResolveOwnerScope(ownerUserId, canManageAll, out var scopeOwnerId, out var error))
         {
             return BadRequest(new { error = "owner_required", message = error });
         }
 
-        // Staff без выбранного подразделения видит весь персонал сразу.
+        // Без выбранного подразделения весь персонал видят staff и право «Персонал всех».
         var query = _db.PersonnelPeople.AsNoTracking();
         if (scopeOwnerId is Guid ownerId)
         {
             query = query.Where(x => x.OwnerUserId == ownerId);
         }
-        else if (!IsStaff)
+        else if (!canManageAll)
         {
             return Ok(new PagedResponse<PersonnelPersonResponse> { Items = [], HasMore = false });
         }
@@ -123,11 +124,15 @@ public sealed class PersonnelController : ControllerBase
         return Ok(page);
     }
 
-    /// <summary>Владельцы персонала для staff: подразделения + бригады (имя с номером).</summary>
+    /// <summary>Владельцы персонала: подразделения + бригады (имя с номером).</summary>
     [HttpGet("owners")]
-    [Authorize(Roles = AppRoles.Administrator + "," + AppRoles.Dispatcher)]
     public async Task<ActionResult<List<PersonnelOwnerOptionResponse>>> ListOwners()
     {
+        if (!await CanManageAllPersonnelAsync())
+        {
+            return Forbid();
+        }
+
         var departments = await _users.GetUsersInRoleAsync(AppRoles.Department);
         var brigades = await _users.GetUsersInRoleAsync(AppRoles.Brigade);
         var items = departments
@@ -173,14 +178,14 @@ public sealed class PersonnelController : ControllerBase
             return BadRequest(new { error = "full_name_required", message = "Укажите ФИО." });
         }
 
-        if (!TryResolveOwnerForWrite(request.OwnerUserId, out var ownerId, out var ownerError))
+        if (!TryResolveOwnerForWrite(request.OwnerUserId, await CanManageAllPersonnelAsync(), out var ownerId, out var ownerError))
         {
             return BadRequest(new { error = "owner_required", message = ownerError });
         }
 
         if (!await IsDepartmentUserAsync(ownerId))
         {
-            return BadRequest(new { error = "owner_not_initiator", message = "Персонал только у пользователей с ролью «Подразделение» или «Бригада»." });
+            return BadRequest(new { error = "owner_not_initiator", message = "Персонал только у пользователей с ролью «Подразделение», «Бригада» или «Заказчик»." });
         }
 
         var entity = new PersonnelPerson
@@ -216,13 +221,14 @@ public sealed class PersonnelController : ControllerBase
             return NotFound();
         }
 
-        if (!CanWriteOwner(entity.OwnerUserId))
+        var canManageAll = await CanManageAllPersonnelAsync();
+        if (!CanWriteOwner(entity.OwnerUserId, canManageAll))
         {
             return Forbid();
         }
 
-        // Владельца записи staff может переназначить только на другое подразделение.
-        if (IsStaff && request.OwnerUserId is Guid newOwner && newOwner != entity.OwnerUserId)
+        // Владельца записи можно переназначить только на другое подразделение.
+        if (canManageAll && request.OwnerUserId is Guid newOwner && newOwner != entity.OwnerUserId)
         {
             if (!await IsDepartmentUserAsync(newOwner))
             {
@@ -268,7 +274,7 @@ public sealed class PersonnelController : ControllerBase
             return NotFound();
         }
 
-        if (!CanWriteOwner(entity.OwnerUserId))
+        if (!CanWriteOwner(entity.OwnerUserId, await CanManageAllPersonnelAsync()))
         {
             return Forbid();
         }
@@ -288,15 +294,15 @@ public sealed class PersonnelController : ControllerBase
 
     /// <summary>
     /// Подразделение → свой список (или чужой по ownerUserId — нужно оператору рейтинга при выборе мастера).
-    /// Staff → owner из query (может быть null = «ещё не выбрали»).
+    /// Staff и право «Персонал всех» → owner из query (может быть null = весь список).
     /// </summary>
-    private bool TryResolveOwnerScope(Guid? requestedOwnerId, out Guid? scopeOwnerId, out string? error)
+    private bool TryResolveOwnerScope(Guid? requestedOwnerId, bool canManageAll, out Guid? scopeOwnerId, out string? error)
     {
         error = null;
         scopeOwnerId = null;
         var selfId = GetUserId();
 
-        if (IsStaff)
+        if (canManageAll)
         {
             scopeOwnerId = requestedOwnerId is Guid id && id != Guid.Empty ? id : null;
             return true;
@@ -318,13 +324,13 @@ public sealed class PersonnelController : ControllerBase
         return true;
     }
 
-    private bool TryResolveOwnerForWrite(Guid? requestedOwnerId, out Guid ownerId, out string? error)
+    private bool TryResolveOwnerForWrite(Guid? requestedOwnerId, bool canManageAll, out Guid ownerId, out string? error)
     {
         error = null;
         ownerId = Guid.Empty;
         var selfId = GetUserId();
 
-        if (IsStaff)
+        if (canManageAll)
         {
             if (requestedOwnerId is not Guid id || id == Guid.Empty)
             {
@@ -347,15 +353,39 @@ public sealed class PersonnelController : ControllerBase
         return true;
     }
 
-    private bool CanWriteOwner(Guid ownerUserId)
+    private bool CanWriteOwner(Guid ownerUserId, bool canManageAll)
     {
-        if (IsStaff)
+        if (canManageAll)
         {
             return true;
         }
 
         var selfId = GetUserId();
         return selfId is not null && selfId == ownerUserId;
+    }
+
+    /// <summary>Админ/диспетчер или флаг матрицы CanManageAllPersonnel.</summary>
+    private async Task<bool> CanManageAllPersonnelAsync()
+    {
+        const string cacheKey = "crown.can_manage_all_personnel";
+        if (HttpContext.Items.TryGetValue(cacheKey, out var cached) && cached is bool known)
+        {
+            return known;
+        }
+
+        bool result;
+        if (IsStaff)
+        {
+            result = true;
+        }
+        else
+        {
+            var user = await _users.GetUserAsync(User);
+            result = user is { IsActive: true, CanManageAllPersonnel: true };
+        }
+
+        HttpContext.Items[cacheKey] = result;
+        return result;
     }
 
     /// <summary>
@@ -367,7 +397,8 @@ public sealed class PersonnelController : ControllerBase
         var user = await _users.FindByIdAsync(userId.ToString());
         return user is not null
             && (await _users.IsInRoleAsync(user, AppRoles.Department)
-                || await _users.IsInRoleAsync(user, AppRoles.Brigade));
+                || await _users.IsInRoleAsync(user, AppRoles.Brigade)
+                || await _users.IsInRoleAsync(user, AppRoles.Customer));
     }
 
     private async Task<string> ResolveOwnerNameAsync(Guid ownerUserId, CancellationToken cancellationToken)

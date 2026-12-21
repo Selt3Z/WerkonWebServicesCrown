@@ -17,6 +17,9 @@ public sealed class BrigadeRatingStoppageModel(CrownApiClient api, AppTime time)
     /// <summary>Значение option «Добавить» в селектах персонала (показывает поля Должность + ФИО).</summary>
     public const string AddValue = "__add__";
 
+    /// <summary>Значение option «Добавить заказчика» в селектах подразделения.</summary>
+    public const string AddCustomerValue = "__add_customer__";
+
     private const string MasterField = "Input.MasterPersonId";
     private const string StopperField = "Input.StoppedByPersonId";
     private const string CheckerField = "Input.CheckerPersonId";
@@ -33,11 +36,13 @@ public sealed class BrigadeRatingStoppageModel(CrownApiClient api, AppTime time)
         || User.FindFirst(CrownAuthHandler.CanOperateBrigadeRatingClaim)?.Value == "1";
 
     /// <summary>
-    /// POST api/personnel пишет в список указанного владельца только для staff
+    /// POST api/personnel пишет в список указанного владельца для staff и права «Персонал всех»
     /// (иначе API молча создаст человека в личном списке оператора).
     /// </summary>
     private bool CanCreatePersonnel =>
-        User.IsInRole(AppRoles.Administrator) || User.IsInRole(AppRoles.Dispatcher);
+        User.IsInRole(AppRoles.Administrator)
+        || User.IsInRole(AppRoles.Dispatcher)
+        || User.FindFirst(CrownAuthHandler.CanManageAllPersonnelClaim)?.Value == "1";
 
     /// <summary>Id остановки (route) — правка остановки.</summary>
     [BindProperty(SupportsGet = true)]
@@ -56,7 +61,7 @@ public sealed class BrigadeRatingStoppageModel(CrownApiClient api, AppTime time)
 
     public List<BrigadeParticipant> Brigades { get; private set; } = [];
 
-    /// <summary>Подразделения для проверяющего (assignees = Department).</summary>
+    /// <summary>Подразделения-исполнители + заказчики для проверяющего.</summary>
     public List<RequestAssignee> Departments { get; private set; } = [];
 
     /// <summary>Department + Customer для «Кто остановил».</summary>
@@ -84,6 +89,12 @@ public sealed class BrigadeRatingStoppageModel(CrownApiClient api, AppTime time)
     private readonly HashSet<string> _addPending = [];
 
     public bool IsAddPending(string field) => _addPending.Contains(field);
+
+    /// <summary>В селекте проверяющего выбран «Добавить заказчика» (после ошибки сервера).</summary>
+    public bool AddCheckerCustomer { get; private set; }
+
+    /// <summary>В селекте «Кто остановил» выбран «Добавить заказчика».</summary>
+    public bool AddStopperCustomer { get; private set; }
 
     /// <summary>Сообщение об успешном сохранении (форма остаётся заполненной).</summary>
     public string? Success { get; private set; }
@@ -230,6 +241,9 @@ public sealed class BrigadeRatingStoppageModel(CrownApiClient api, AppTime time)
             }
         }
 
+        AddCheckerCustomer = IsFormValue("Input.DepartmentUserId", AddCustomerValue);
+        AddStopperCustomer = IsFormValue("Input.StoppedByUserId", AddCustomerValue);
+
         return Input.Mode == EntryMode.Inspection
             ? await SaveInspectionAsync()
             : await SaveStoppageAsync();
@@ -290,11 +304,6 @@ public sealed class BrigadeRatingStoppageModel(CrownApiClient api, AppTime time)
             return await FailAsync("Выберите бригаду.");
         }
 
-        if (Input.StoppedByUserId is null || Input.StoppedByUserId == Guid.Empty)
-        {
-            return await FailAsync("Выберите подразделение, которое остановило.");
-        }
-
         if (!TryParseTime(Input.StoppedAt, out var stoppedAt))
         {
             return await FailAsync("Некорректное время остановки.");
@@ -328,6 +337,15 @@ public sealed class BrigadeRatingStoppageModel(CrownApiClient api, AppTime time)
             return await FailAsync("Добавьте хотя бы один пункт акта.");
         }
 
+        var stopperCustomer = await ResolveInlineCustomerAsync(
+            AddStopperCustomer, Input.NewStopperCustomerName, id => Input.StoppedByUserId = id, "Input.StoppedByUserId");
+        if (stopperCustomer is not null)
+        {
+            return stopperCustomer;
+        }
+
+        AddStopperCustomer = false;
+
         // Все проверки прошли — только теперь создаём персонал (чтобы не плодить людей при отказе по валидации).
         var masterAdd = IsAddSelected(MasterField);
         var stopperAdd = IsAddSelected(StopperField);
@@ -337,7 +355,7 @@ public sealed class BrigadeRatingStoppageModel(CrownApiClient api, AppTime time)
         {
             if (!CanCreatePersonnel)
             {
-                return await FailAsync("Добавлять новых сотрудников может только администратор или диспетчер.");
+                return await FailAsync("Добавлять новых сотрудников может администратор, диспетчер или пользователь с правом персонала всех подразделений.");
             }
         }
 
@@ -374,6 +392,12 @@ public sealed class BrigadeRatingStoppageModel(CrownApiClient api, AppTime time)
         {
             if (stopperNewName is not null)
             {
+                // Нового сотрудника пишем только в персонал выбранного подразделения.
+                if (Input.StoppedByUserId is null || Input.StoppedByUserId == Guid.Empty)
+                {
+                    return await FailAsync("Сначала выберите, кто остановил.");
+                }
+
                 var created = await FindOrCreatePersonAsync(
                     Input.StoppedByUserId.Value, stopperNewName, Clean(Input.NewStopperPosition));
                 if (created.IsUnauthorized)
@@ -481,30 +505,34 @@ public sealed class BrigadeRatingStoppageModel(CrownApiClient api, AppTime time)
             return await FailAsync("Добавьте хотя бы одно нарушение.");
         }
 
+        if (BrigadeRatingInspectionsModel.IsSupervisingProfile(Input.Kind) && Input.Outcome is null)
+        {
+            return await FailAsync("Укажите: предписание, замечание или остановка.");
+        }
+
+        var checkerCustomer = await ResolveInlineCustomerAsync(
+            AddCheckerCustomer, Input.NewCheckerCustomerName, id => Input.DepartmentUserId = id, "Input.DepartmentUserId");
+        if (checkerCustomer is not null)
+        {
+            return checkerCustomer;
+        }
+
+        AddCheckerCustomer = false;
+
         // ----- Мастер: выбранный / новый (создаст API вместе с проверкой) / текст без привязки -----
         var masterAdd = IsAddSelected(MasterField);
         var masterNewName = masterAdd ? Clean(Input.NewMasterFullName) : null;
         Guid? masterPersonId = !masterAdd && Input.MasterPersonId is Guid mp && mp != Guid.Empty ? mp : null;
         var masterName = masterPersonId is null && masterNewName is null ? Clean(Input.MasterName) : null;
 
-        // ----- Проверяющий: подразделение + сотрудник (или «Добавить») -----
-        if (Input.DepartmentUserId is null || Input.DepartmentUserId == Guid.Empty)
-        {
-            return await FailAsync("Выберите подразделение проверяющего.");
-        }
-
+        // ----- Проверяющий: подразделение и ФИО необязательны; «Добавить» без них не создаём -----
         var checkerAdd = IsAddSelected(CheckerField);
         var checkerNewName = checkerAdd ? Clean(Input.NewCheckerFullName) : null;
         Guid? checkerPersonId = !checkerAdd && Input.CheckerPersonId is Guid cp && cp != Guid.Empty ? cp : null;
         var checkerName = checkerPersonId is null && checkerNewName is null ? Clean(Input.CheckerName) : null;
-        if (checkerPersonId is null && checkerNewName is null && checkerName is null)
+        if (checkerNewName is not null && (Input.DepartmentUserId is null || Input.DepartmentUserId == Guid.Empty))
         {
-            return await FailAsync("Укажите проверяющего.");
-        }
-
-        if (BrigadeRatingInspectionsModel.IsSupervisingProfile(Input.Kind) && Input.Outcome is null)
-        {
-            return await FailAsync("Укажите: предписание, замечание или остановка.");
+            return await FailAsync("Сначала выберите подразделение проверяющего.");
         }
 
         var payload = new SaveBrigadeInspectionRequest
@@ -677,6 +705,24 @@ public sealed class BrigadeRatingStoppageModel(CrownApiClient api, AppTime time)
             "api/brigade-rating/stopper-orgs",
             HttpContext.RequestAborted);
         StopperOrgs = stoppers.Data ?? [];
+
+        // Заказчики не входят в assignees (там только исполнители-подразделения).
+        var customers = await api.GetAsync<List<RequestAssignee>>(
+            "api/brigade-rating/customers",
+            HttpContext.RequestAborted);
+        var known = Departments.Select(d => d.Id).ToHashSet();
+        foreach (var c in customers.Data ?? [])
+        {
+            if (known.Add(c.Id))
+            {
+                Departments.Add(c);
+            }
+        }
+
+        Departments = Departments
+            .OrderBy(d => d.DisplayName, StringComparer.Create(new CultureInfo("ru-RU"), ignoreCase: true))
+            .ThenBy(d => d.UserName)
+            .ToList();
     }
 
     private async Task LoadDependentAsync()
@@ -782,9 +828,48 @@ public sealed class BrigadeRatingStoppageModel(CrownApiClient api, AppTime time)
     }
 
     /// <summary>Выбран ли в селекте пункт «Добавить» (в модель он не биндится — это не Guid).</summary>
-    private bool IsAddSelected(string field) =>
+    private bool IsAddSelected(string field) => IsFormValue(field, AddValue);
+
+    private bool IsFormValue(string field, string expected) =>
         Request.HasFormContentType
-        && string.Equals(Request.Form[field].ToString(), AddValue, StringComparison.Ordinal);
+        && string.Equals(Request.Form[field].ToString(), expected, StringComparison.Ordinal);
+
+    /// <summary>
+    /// Создаёт заказчика по одному названию. Логин и пароль ставит API.
+    /// null — создавать нечего или уже создали; иначе ответ с ошибкой/челленджем.
+    /// </summary>
+    private async Task<IActionResult?> ResolveInlineCustomerAsync(
+        bool requested, string? rawName, Action<Guid> assign, string field)
+    {
+        if (!requested)
+        {
+            return null;
+        }
+
+        var name = Clean(rawName);
+        if (name is null)
+        {
+            return await FailAsync("Укажите название заказчика.");
+        }
+
+        var created = await api.PostAsync<RequestAssignee>(
+            "api/brigade-rating/customers",
+            new { DisplayName = name },
+            HttpContext.RequestAborted);
+        if (created.IsUnauthorized)
+        {
+            return Challenge();
+        }
+
+        if (!created.Ok || created.Data is null)
+        {
+            return await FailAsync(created.Error ?? "Не удалось добавить заказчика.");
+        }
+
+        assign(created.Data.Id);
+        ResetKeys(field);
+        return null;
+    }
 
     /// <summary>Сбрасывает «прилипшие» значения ModelState, чтобы asp-for показал уже обновлённую модель.</summary>
     private void ResetKeys(params string[] keys)
@@ -967,6 +1052,8 @@ public sealed class BrigadeRatingStoppageModel(CrownApiClient api, AppTime time)
 
         // ----- Остановка -----
         public Guid? StoppedByUserId { get; set; }
+        /// <summary>Название нового заказчика, если в «Кто остановил» выбрано «Добавить заказчика».</summary>
+        public string? NewStopperCustomerName { get; set; }
         public Guid? StoppedByPersonId { get; set; }
         public string? StoppedByName { get; set; }
         public string? NewStopperPosition { get; set; }
@@ -985,6 +1072,8 @@ public sealed class BrigadeRatingStoppageModel(CrownApiClient api, AppTime time)
 
         /// <summary>Подразделение проверяющего (владелец его персонала).</summary>
         public Guid? DepartmentUserId { get; set; }
+        /// <summary>Название нового заказчика, если у проверяющего выбрано «Добавить заказчика».</summary>
+        public string? NewCheckerCustomerName { get; set; }
         public Guid? CheckerPersonId { get; set; }
         public string? CheckerName { get; set; }
         public string? CheckerPosition { get; set; }

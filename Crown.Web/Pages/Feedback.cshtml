@@ -28,6 +28,7 @@ else
             <thead>
             <tr>
                 <th>Обновлено</th>
+                <th>Кто</th>
                 <th>Раздел</th>
                 <th>Статус</th>
                 <th>Сообщение</th>
@@ -40,6 +41,7 @@ else
                 <tr class="crown-row-link" data-href="/feedback/@item.Id" style="cursor:pointer"
                     onclick="if(!event.target.closest('a,button')) location.href=this.dataset.href">
                     <td class="col-date">@Model.FmtWhen(item.LastActivityAt)</td>
+                    <td>@item.DisplayName</td>
                     <td>@(string.IsNullOrEmpty(item.SectionLabel) ? "—" : item.SectionLabel)</td>
                     <td>@FeedbackModel.StatusLabel(item)</td>
                     <td>@item.BodyPreview</td>

@@ -15,7 +15,7 @@ public sealed class PersonnelModel(CrownApiClient api) : PageModel
     [BindProperty(SupportsGet = true)]
     public string? State { get; set; }
 
-    /// <summary>Для staff — чей персонал смотрим. Подразделение игнорирует (всегда свой).</summary>
+    /// <summary>Для staff и права «Персонал всех» — чей персонал смотрим. Иначе всегда свой.</summary>
     [BindProperty(SupportsGet = true)]
     public Guid? OwnerUserId { get; set; }
 
@@ -30,11 +30,15 @@ public sealed class PersonnelModel(CrownApiClient api) : PageModel
     public bool IsStaff =>
         User.IsInRole(AppRoles.Administrator) || User.IsInRole(AppRoles.Dispatcher);
 
-    public bool CanEdit => !IsStaff || OwnerUserId is Guid;
+    /// <summary>Видит и правит персонал любого подразделения.</summary>
+    public bool CanManageAll =>
+        IsStaff || User.FindFirst(CrownAuthHandler.CanManageAllPersonnelClaim)?.Value == "1";
+
+    public bool CanEdit => !CanManageAll || OwnerUserId is Guid;
 
     public async Task<IActionResult> OnGetAsync()
     {
-        if (IsStaff)
+        if (CanManageAll)
         {
             await LoadOwnersAsync();
         }
@@ -69,8 +73,8 @@ public sealed class PersonnelModel(CrownApiClient api) : PageModel
         }
 
         Response.Headers["X-Has-More"] = hasMore ? "true" : "false";
-        ViewData["ShowPersonnelOwner"] = IsStaff && OwnerUserId is null;
-        ViewData["PersonnelFromAll"] = IsStaff && OwnerUserId is null;
+        ViewData["ShowPersonnelOwner"] = CanManageAll && OwnerUserId is null;
+        ViewData["PersonnelFromAll"] = CanManageAll && OwnerUserId is null;
         return Partial("_PersonnelRows", items);
     }
 
@@ -88,13 +92,13 @@ public sealed class PersonnelModel(CrownApiClient api) : PageModel
         }
 
         Response.Headers["X-Has-More"] = hasMore ? "true" : "false";
-        ViewData["ShowPersonnelOwner"] = IsStaff && OwnerUserId is null;
-        ViewData["PersonnelFromAll"] = IsStaff && OwnerUserId is null;
+        ViewData["ShowPersonnelOwner"] = CanManageAll && OwnerUserId is null;
+        ViewData["PersonnelFromAll"] = CanManageAll && OwnerUserId is null;
         return Partial("_PersonnelCards", items);
     }
 
     private string? EffectiveOwnerQuery() =>
-        IsStaff ? OwnerUserId?.ToString() : null;
+        CanManageAll ? OwnerUserId?.ToString() : null;
 
     private async Task LoadOwnersAsync()
     {

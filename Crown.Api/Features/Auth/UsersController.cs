@@ -39,6 +39,7 @@ public sealed class UsersController : ControllerBase
         [FromQuery] int? skip,
         [FromQuery] int? take,
         [FromQuery] string? role,
+        [FromQuery] string? excludeRole,
         [FromQuery] string? sort,
         [FromQuery] string? dir,
         CancellationToken cancellationToken)
@@ -53,6 +54,17 @@ public sealed class UsersController : ControllerBase
             query = query.Where(u => _db.UserRoles.Any(ur =>
                 ur.UserId == u.Id
                 && _db.Roles.Any(r => r.Id == ur.RoleId && r.Name == roleName)));
+        }
+        else
+        {
+            var excluded = (excludeRole ?? string.Empty).Trim();
+            if (excluded.Length > 0 && AppRoles.All.Contains(excluded))
+            {
+                // Страница пользователей прячет заказчиков: они живут на отдельном списке.
+                query = query.Where(u => !_db.UserRoles.Any(ur =>
+                    ur.UserId == u.Id
+                    && _db.Roles.Any(r => r.Id == ur.RoleId && r.Name == excluded)));
+            }
         }
 
         var byActivity = string.Equals(sort, "activity", StringComparison.OrdinalIgnoreCase);

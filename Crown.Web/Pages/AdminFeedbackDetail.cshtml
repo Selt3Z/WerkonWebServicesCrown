@@ -67,6 +67,39 @@ else if (item is not null)
     </section>
 
     <section class="entity-panel mb-3">
+        <h2 class="h6 mb-2">Показать пользователю</h2>
+        <p class="text-muted small mb-2">Выбранный пользователь увидит обращение в своём списке и сможет ответить.</p>
+        @if (Model.Viewers.Count > 0)
+        {
+            <ul class="mb-2">
+                @foreach (var viewer in Model.Viewers)
+                {
+                    <li class="d-flex align-items-center gap-2 mb-1">
+                        <span>@viewer.DisplayName</span>
+                        <form method="post" asp-page-handler="Revoke" asp-route-id="@item.Id" class="d-inline">
+                            <input type="hidden" name="viewerUserId" value="@viewer.UserId" />
+                            <button type="submit" class="btn btn-outline-secondary btn-sm">Убрать</button>
+                        </form>
+                    </li>
+                }
+            </ul>
+        }
+        <form method="post" asp-page-handler="Share" asp-route-id="@item.Id" class="list-filters">
+            <div class="filter-field filter-field-inline">
+                <label class="form-label" for="viewer-user">Пользователь</label>
+                <select id="viewer-user" class="form-select" name="ViewerUserId" required>
+                    <option value="">— выберите —</option>
+                    @foreach (var candidate in Model.Candidates)
+                    {
+                        <option value="@candidate.Id">@candidate.DisplayName (@candidate.UserName)</option>
+                    }
+                </select>
+            </div>
+            <button type="submit" class="btn btn-outline-secondary">Открыть доступ</button>
+        </form>
+    </section>
+
+    <section class="entity-panel mb-3">
         <h2 class="h6 mb-3">Переписка</h2>
         @foreach (var m in item.Messages.OrderBy(x => x.CreatedAt))
         {

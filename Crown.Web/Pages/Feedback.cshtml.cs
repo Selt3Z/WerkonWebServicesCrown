@@ -39,10 +39,17 @@ public sealed class FeedbackModel(CrownApiClient api, AppTime appTime) : PageMod
 
     public string FmtWhen(DateTimeOffset utc) => appTime.Format(utc);
 
-    public static string StatusLabel(FeedbackListItem item) =>
-        item.AwaitingStaff
+    public static string StatusLabel(FeedbackListItem item)
+    {
+        if (item.Shared)
+        {
+            return "Открыт доступ";
+        }
+
+        return item.AwaitingStaff
             ? "Ожидает ответа"
             : item.HasStaffReply
                 ? "Есть ответ"
                 : "Отправлено";
+    }
 }

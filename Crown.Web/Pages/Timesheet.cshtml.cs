@@ -16,7 +16,7 @@ public sealed class TimesheetModel(CrownApiClient api) : PageModel
     [BindProperty(SupportsGet = true)]
     public int Month { get; set; }
 
-    /// <summary>Staff: чей персонал в строках табеля.</summary>
+    /// <summary>Staff и право «Персонал всех»: чей персонал в строках табеля.</summary>
     [BindProperty(SupportsGet = true)]
     public Guid? OwnerUserId { get; set; }
 
@@ -28,6 +28,10 @@ public sealed class TimesheetModel(CrownApiClient api) : PageModel
 
     public bool IsStaff =>
         User.IsInRole(AppRoles.Administrator) || User.IsInRole(AppRoles.Dispatcher);
+
+    /// <summary>Видит персонал любого подразделения.</summary>
+    public bool CanManageAll =>
+        IsStaff || User.FindFirst(CrownAuthHandler.CanManageAllPersonnelClaim)?.Value == "1";
 
     public int DaysInMonth { get; private set; }
 
@@ -46,7 +50,7 @@ public sealed class TimesheetModel(CrownApiClient api) : PageModel
 
         DaysInMonth = DateTime.DaysInMonth(Year, Month);
 
-        if (IsStaff)
+        if (CanManageAll)
         {
             var owners = await api.GetAsync<List<RequestAssignee>>(
                 "api/personnel/owners",
@@ -69,7 +73,7 @@ public sealed class TimesheetModel(CrownApiClient api) : PageModel
 
         var url = UiHelpers.BuildUrl(
             "api/personnel",
-            ("ownerUserId", IsStaff ? OwnerUserId?.ToString() : null),
+            ("ownerUserId", CanManageAll ? OwnerUserId?.ToString() : null),
             ("activeFilter", "active"),
             ("skip", "0"),
             ("take", "200"));

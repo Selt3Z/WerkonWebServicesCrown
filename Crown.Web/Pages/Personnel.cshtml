@@ -2,10 +2,10 @@
 @model PersonnelModel
 @{
     ViewData["Title"] = "Персонал";
-    var addHref = Model.IsStaff && Model.OwnerUserId is Guid oid
+    var addHref = Model.CanManageAll && Model.OwnerUserId is Guid oid
         ? $"/personnel/edit?ownerUserId={oid}"
         : "/personnel/edit";
-    var resetHref = Model.IsStaff && Model.OwnerUserId is Guid ro
+    var resetHref = Model.CanManageAll && Model.OwnerUserId is Guid ro
         ? $"/personnel?ownerUserId={ro}"
         : "/personnel";
 }
@@ -18,7 +18,7 @@
     }
 </div>
 
-@if (Model.IsStaff)
+@if (Model.CanManageAll)
 {
     <form method="get" class="list-filters summary-user-picker mb-3">
         <div class="filter-field filter-field-inline filter-field-grow">
@@ -44,14 +44,14 @@
 }
 
 @{
-    var showOwner = Model.IsStaff && Model.OwnerUserId is null;
+    var showOwner = Model.CanManageAll && Model.OwnerUserId is null;
     ViewData["ShowPersonnelOwner"] = showOwner;
     ViewData["PersonnelFromAll"] = showOwner;
     var colCount = showOwner ? 4 : 3;
 }
 
 <form method="get" class="list-filters clients-filters mb-3">
-        @if (Model.IsStaff && Model.OwnerUserId is Guid keepOwner)
+        @if (Model.CanManageAll && Model.OwnerUserId is Guid keepOwner)
         {
             <input type="hidden" name="ownerUserId" value="@keepOwner" />
         }
@@ -124,7 +124,7 @@
                        ("handler", "More"),
                        ("q", Model.Q),
                        ("state", Model.State),
-                       ("ownerUserId", Model.IsStaff ? Model.OwnerUserId?.ToString() : null))"
+                       ("ownerUserId", Model.CanManageAll ? Model.OwnerUserId?.ToString() : null))"
                    data-skip="@Model.Items.Count"
                    data-has-more="@(Model.HasMore ? "true" : "false")">
             @if (Model.Items.Count == 0 && string.IsNullOrEmpty(Model.Error))
@@ -145,7 +145,7 @@
              ("handler", "MoreCards"),
              ("q", Model.Q),
              ("state", Model.State),
-             ("ownerUserId", Model.IsStaff ? Model.OwnerUserId?.ToString() : null))"
+             ("ownerUserId", Model.CanManageAll ? Model.OwnerUserId?.ToString() : null))"
          data-skip="@Model.Items.Count"
          data-has-more="@(Model.HasMore ? "true" : "false")">
         @if (Model.Items.Count == 0 && string.IsNullOrEmpty(Model.Error))

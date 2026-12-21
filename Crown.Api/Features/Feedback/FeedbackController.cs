@@ -125,7 +125,8 @@ public sealed class FeedbackController(
 
         var isAdmin = User.IsInRole(AppRoles.Administrator);
         var isAuthor = report.UserId == userId.Value;
-        if (!isAuthor && !isAdmin)
+        // Автор, админ и тот, кому админ открыл доступ, могут отвечать в треде.
+        if (!isAuthor && !isAdmin && !await IsViewerAsync(report.Id, userId.Value, cancellationToken))
         {
             return Forbid();
         }
@@ -272,7 +273,8 @@ public sealed class FeedbackController(
                     .FirstOrDefault(),
                 AttachmentCount = x.Attachments.Count,
                 MessageCount = x.Messages.Count,
-                HasStaffReply = x.Messages.Any(m => m.IsStaff)
+                HasStaffReply = x.Messages.Any(m => m.IsStaff),
+                ViewerCount = x.Viewers.Count
             })
             .Take(200)
             .ToListAsync(cancellationToken);
@@ -290,7 +292,8 @@ public sealed class FeedbackController(
             BodyPreview = Preview(x.LastBody ?? x.Body),
             AttachmentCount = x.AttachmentCount,
             MessageCount = x.MessageCount,
-            HasStaffReply = x.HasStaffReply
+            HasStaffReply = x.HasStaffReply,
+            ViewerCount = x.ViewerCount
         }).ToList());
     }
 
@@ -306,7 +309,7 @@ public sealed class FeedbackController(
         }
 
         var rows = await db.FeedbackReports.AsNoTracking()
-            .Where(x => x.UserId == userId.Value)
+            .Where(x => x.UserId == userId.Value || x.Viewers.Any(v => v.UserId == userId.Value))
             .OrderByDescending(x => x.LastActivityAt)
             .Select(x => new
             {
@@ -343,8 +346,155 @@ public sealed class FeedbackController(
             BodyPreview = Preview(x.LastBody ?? x.Body),
             AttachmentCount = x.AttachmentCount,
             MessageCount = x.MessageCount,
-            HasStaffReply = x.HasStaffReply
+            HasStaffReply = x.HasStaffReply,
+            Shared = x.UserId != userId.Value
         }).ToList());
+    }
+
+    /// <summary>Активные пользователи, которым админ может открыть обращение.</summary>
+    [HttpGet("share-candidates")]
+    [Authorize(Roles = AppRoles.Administrator)]
+    public async Task<ActionResult<List<FeedbackShareCandidateResponse>>> ShareCandidates(
+        CancellationToken cancellationToken)
+    {
+        var rows = await users.Users.AsNoTracking()
+            .Where(x => x.IsActive)
+            .OrderBy(x => x.DisplayName)
+            .ThenBy(x => x.UserName)
+            .Select(x => new { x.Id, x.DisplayName, x.UserName, x.BrigadeNumber })
+            .Take(500)
+            .ToListAsync(cancellationToken);
+
+        return Ok(rows.Select(x => new FeedbackShareCandidateResponse
+        {
+            Id = x.Id,
+            UserName = x.UserName ?? string.Empty,
+            DisplayName = UserDisplay.Format(x.DisplayName, x.UserName, x.BrigadeNumber)
+        }).ToList());
+    }
+
+    [HttpGet("{id:guid}/viewers")]
+    [Authorize(Roles = AppRoles.Administrator)]
+    public async Task<ActionResult<List<FeedbackViewerResponse>>> ListViewers(
+        Guid id,
+        CancellationToken cancellationToken)
+    {
+        var exists = await db.FeedbackReports.AsNoTracking()
+            .AnyAsync(x => x.Id == id, cancellationToken);
+        if (!exists)
+        {
+            return NotFound();
+        }
+
+        var rows = await db.FeedbackViewers.AsNoTracking()
+            .Where(x => x.FeedbackReportId == id)
+            .OrderBy(x => x.DisplayName)
+            .Select(x => new FeedbackViewerResponse
+            {
+                UserId = x.UserId,
+                DisplayName = x.DisplayName,
+                GrantedAt = x.GrantedAt
+            })
+            .ToListAsync(cancellationToken);
+        return Ok(rows);
+    }
+
+    [HttpPost("{id:guid}/viewers")]
+    [Authorize(Roles = AppRoles.Administrator)]
+    public async Task<ActionResult<FeedbackViewerResponse>> GrantViewer(
+        Guid id,
+        [FromBody] GrantFeedbackViewerRequest request,
+        CancellationToken cancellationToken)
+    {
+        var adminId = GetUserId();
+        if (adminId is null)
+        {
+            return Unauthorized();
+        }
+
+        var report = await db.FeedbackReports
+            .SingleOrDefaultAsync(x => x.Id == id, cancellationToken);
+        if (report is null)
+        {
+            return NotFound();
+        }
+
+        if (request.UserId == Guid.Empty)
+        {
+            return BadRequest(new { error = "user_required", message = "Выберите пользователя." });
+        }
+
+        if (request.UserId == report.UserId)
+        {
+            return BadRequest(new { error = "viewer_is_author", message = "Автор и так видит своё обращение." });
+        }
+
+        var target = await users.Users.AsNoTracking()
+            .SingleOrDefaultAsync(x => x.Id == request.UserId, cancellationToken);
+        if (target is null || !target.IsActive)
+        {
+            return BadRequest(new { error = "user_invalid", message = "Пользователь не найден или отключён." });
+        }
+
+        var existing = await db.FeedbackViewers
+            .SingleOrDefaultAsync(
+                x => x.FeedbackReportId == id && x.UserId == request.UserId,
+                cancellationToken);
+        if (existing is not null)
+        {
+            return Ok(new FeedbackViewerResponse
+            {
+                UserId = existing.UserId,
+                DisplayName = existing.DisplayName,
+                GrantedAt = existing.GrantedAt
+            });
+        }
+
+        var displayName = UserDisplay.Format(target);
+        if (displayName.Length > 200)
+        {
+            displayName = displayName[..200];
+        }
+
+        var viewer = new FeedbackViewer
+        {
+            Id = Guid.NewGuid(),
+            FeedbackReportId = id,
+            UserId = target.Id,
+            DisplayName = displayName,
+            GrantedAt = DateTimeOffset.UtcNow,
+            GrantedByUserId = adminId.Value
+        };
+        db.FeedbackViewers.Add(viewer);
+        await db.SaveChangesAsync(cancellationToken);
+
+        return Ok(new FeedbackViewerResponse
+        {
+            UserId = viewer.UserId,
+            DisplayName = viewer.DisplayName,
+            GrantedAt = viewer.GrantedAt
+        });
+    }
+
+    [HttpDelete("{id:guid}/viewers/{userId:guid}")]
+    [Authorize(Roles = AppRoles.Administrator)]
+    public async Task<IActionResult> RevokeViewer(
+        Guid id,
+        Guid userId,
+        CancellationToken cancellationToken)
+    {
+        var viewer = await db.FeedbackViewers
+            .SingleOrDefaultAsync(
+                x => x.FeedbackReportId == id && x.UserId == userId,
+                cancellationToken);
+        if (viewer is null)
+        {
+            return NotFound();
+        }
+
+        db.FeedbackViewers.Remove(viewer);
+        await db.SaveChangesAsync(cancellationToken);
+        return NoContent();
     }
 
     [HttpGet("{id:guid}")]
@@ -367,7 +517,7 @@ public sealed class FeedbackController(
             return NotFound();
         }
 
-        if (entity.UserId != userId.Value && !User.IsInRole(AppRoles.Administrator))
+        if (!await CanReadAsync(entity.Id, entity.UserId, userId.Value, cancellationToken))
         {
             return Forbid();
         }
@@ -419,7 +569,7 @@ public sealed class FeedbackController(
             return NotFound();
         }
 
-        if (report.UserId != userId.Value && !User.IsInRole(AppRoles.Administrator))
+        if (!await CanReadAsync(report.Id, report.UserId, userId.Value, cancellationToken))
         {
             return Forbid();
         }
@@ -498,5 +648,23 @@ public sealed class FeedbackController(
     {
         var raw = User.FindFirstValue(ClaimTypes.NameIdentifier);
         return Guid.TryParse(raw, out var id) ? id : null;
+    }
+
+    private Task<bool> IsViewerAsync(Guid reportId, Guid userId, CancellationToken cancellationToken) =>
+        db.FeedbackViewers.AsNoTracking()
+            .AnyAsync(x => x.FeedbackReportId == reportId && x.UserId == userId, cancellationToken);
+
+    private async Task<bool> CanReadAsync(
+        Guid reportId,
+        Guid authorId,
+        Guid userId,
+        CancellationToken cancellationToken)
+    {
+        if (authorId == userId || User.IsInRole(AppRoles.Administrator))
+        {
+            return true;
+        }
+
+        return await IsViewerAsync(reportId, userId, cancellationToken);
     }
 }

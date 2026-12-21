@@ -11,10 +11,17 @@ public sealed class AdminFeedbackDetailModel(CrownApiClient api, AppTime appTime
 {
     public FeedbackDetail? Item { get; private set; }
 
+    public List<FeedbackViewerItem> Viewers { get; private set; } = [];
+
+    public List<FeedbackShareCandidate> Candidates { get; private set; } = [];
+
     public string? Error { get; private set; }
 
     [BindProperty]
     public string? ReplyBody { get; set; }
+
+    [BindProperty]
+    public Guid ViewerUserId { get; set; }
 
     public async Task<IActionResult> OnGetAsync(Guid id) => await LoadAsync(id);
 
@@ -35,6 +42,56 @@ public sealed class AdminFeedbackDetailModel(CrownApiClient api, AppTime appTime
 
         TempData["Ok"] = "Обращение удалено.";
         return Redirect("/admin/feedback");
+    }
+
+    public async Task<IActionResult> OnPostShareAsync(Guid id)
+    {
+        if (ViewerUserId == Guid.Empty)
+        {
+            Error = "Выберите пользователя.";
+            await LoadAsync(id);
+            return Page();
+        }
+
+        var result = await api.PostAsync<FeedbackViewerItem>(
+            $"api/feedback/{id}/viewers",
+            new { UserId = ViewerUserId },
+            HttpContext.RequestAborted);
+        if (result.IsUnauthorized)
+        {
+            return Challenge();
+        }
+
+        if (!result.Ok)
+        {
+            Error = result.Error ?? "Не удалось открыть доступ.";
+            await LoadAsync(id);
+            return Page();
+        }
+
+        TempData["Ok"] = "Доступ открыт.";
+        return RedirectToPage(new { id });
+    }
+
+    public async Task<IActionResult> OnPostRevokeAsync(Guid id, Guid viewerUserId)
+    {
+        var result = await api.DeleteAsync(
+            $"api/feedback/{id}/viewers/{viewerUserId}",
+            HttpContext.RequestAborted);
+        if (result.IsUnauthorized)
+        {
+            return Challenge();
+        }
+
+        if (!result.Ok)
+        {
+            Error = result.Error ?? "Не удалось закрыть доступ.";
+            await LoadAsync(id);
+            return Page();
+        }
+
+        TempData["Ok"] = "Доступ закрыт.";
+        return RedirectToPage(new { id });
     }
 
     public async Task<IActionResult> OnPostReplyAsync(Guid id)
@@ -111,6 +168,30 @@ public sealed class AdminFeedbackDetailModel(CrownApiClient api, AppTime appTime
         }
 
         Item = result.Data;
+
+        var viewers = await api.GetAsync<List<FeedbackViewerItem>>(
+            $"api/feedback/{id}/viewers",
+            HttpContext.RequestAborted);
+        if (viewers.IsUnauthorized)
+        {
+            return Challenge();
+        }
+
+        Viewers = viewers.Data ?? [];
+
+        var candidates = await api.GetAsync<List<FeedbackShareCandidate>>(
+            "api/feedback/share-candidates",
+            HttpContext.RequestAborted);
+        if (candidates.IsUnauthorized)
+        {
+            return Challenge();
+        }
+
+        var taken = Viewers.Select(x => x.UserId).ToHashSet();
+        taken.Add(result.Data.UserId);
+        Candidates = (candidates.Data ?? [])
+            .Where(x => !taken.Contains(x.Id))
+            .ToList();
         return Page();
     }
 

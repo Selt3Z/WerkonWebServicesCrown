@@ -13,7 +13,8 @@ public sealed class SummaryModel(CrownApiClient api, AppTime time) : PageModel
     private bool CanAccess =>
         User.IsInRole(AppRoles.Administrator)
         || User.IsInRole(AppRoles.Dispatcher)
-        || User.FindFirst(CrownAuthHandler.CanViewSummaryClaim)?.Value == "1";
+        || User.FindFirst(CrownAuthHandler.CanViewSummaryClaim)?.Value == "1"
+        || User.FindFirst(CrownAuthHandler.CanViewAllRequestsClaim)?.Value == "1";
 
     [BindProperty(SupportsGet = true)]
     public string Period { get; set; } = "today";
@@ -34,9 +35,11 @@ public sealed class SummaryModel(CrownApiClient api, AppTime time) : PageModel
     public string? Error { get; private set; }
 
     public bool CanPickUser =>
-        User.IsInRole(AppRoles.Administrator) || User.IsInRole(AppRoles.Dispatcher);
+        User.IsInRole(AppRoles.Administrator)
+        || User.IsInRole(AppRoles.Dispatcher)
+        || User.FindFirst(CrownAuthHandler.CanViewAllRequestsClaim)?.Value == "1";
 
-    /// <summary>Staff без выбранного подразделения смотрит сводку по всем.</summary>
+    /// <summary>Без выбранного подразделения смотрит сводку по всем.</summary>
     public bool NeedsUserPick => false;
 
     public bool ShowingAll => CanPickUser && (UserId is null || UserId == Guid.Empty);

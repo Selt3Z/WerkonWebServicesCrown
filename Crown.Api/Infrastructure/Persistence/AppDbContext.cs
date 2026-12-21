@@ -22,6 +22,7 @@ public sealed class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRo
     public DbSet<FeedbackReport> FeedbackReports => Set<FeedbackReport>();
     public DbSet<FeedbackAttachment> FeedbackAttachments => Set<FeedbackAttachment>();
     public DbSet<FeedbackMessage> FeedbackMessages => Set<FeedbackMessage>();
+    public DbSet<FeedbackViewer> FeedbackViewers => Set<FeedbackViewer>();
     public DbSet<ParkingLot> ParkingLots => Set<ParkingLot>();
     public DbSet<Vehicle> Vehicles => Set<Vehicle>();
     public DbSet<VehicleTrip> VehicleTrips => Set<VehicleTrip>();
@@ -145,6 +146,17 @@ public sealed class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRo
                 .OnDelete(DeleteBehavior.Cascade);
         });
 
+        modelBuilder.Entity<FeedbackViewer>(entity =>
+        {
+            entity.Property(x => x.DisplayName).HasMaxLength(200).IsRequired();
+            entity.HasIndex(x => new { x.FeedbackReportId, x.UserId }).IsUnique();
+            entity.HasIndex(x => x.UserId);
+            entity.HasOne(x => x.FeedbackReport)
+                .WithMany(x => x.Viewers)
+                .HasForeignKey(x => x.FeedbackReportId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
         modelBuilder.Entity<AppSetting>(entity =>
         {
             entity.HasKey(x => x.Key);
@@ -229,6 +241,7 @@ public sealed class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRo
             entity.Property(x => x.CanViewWarehouse).HasDefaultValue(false);
             entity.Property(x => x.CanViewSummary).HasDefaultValue(false);
             entity.Property(x => x.CanViewAllRequests).HasDefaultValue(false);
+            entity.Property(x => x.CanManageAllPersonnel).HasDefaultValue(false);
             entity.Property(x => x.CanViewBrigadeRating).HasDefaultValue(false);
             entity.Property(x => x.CanOperateBrigadeRating).HasDefaultValue(false);
             entity.Property(x => x.DocumentationEnabled).HasDefaultValue(true);

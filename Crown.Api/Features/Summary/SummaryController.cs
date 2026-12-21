@@ -60,8 +60,8 @@ public sealed class SummaryController(
             return Forbid();
         }
 
-        var canPickUser = User.IsInRole(AppRoles.Administrator) || User.IsInRole(AppRoles.Dispatcher);
-        // Админ и диспетчер без выбранного подразделения видят сводку по всем.
+        var canPickUser = await CanPickSummaryUserAsync(cancellationToken);
+        // Админ, диспетчер и право «Все заявки» без выбранного подразделения видят сводку по всем.
         if (canPickUser && (userId is null || userId == Guid.Empty))
         {
             return Ok(await summary.BuildAllAsync(period, year, month, cancellationToken));
@@ -98,12 +98,30 @@ public sealed class SummaryController(
             return true;
         }
 
-        if (!User.IsInRole(AppRoles.Department))
+        var actor = await users.GetUserAsync(User);
+        if (actor is not { IsActive: true })
         {
             return false;
         }
 
+        // «Все заявки» открывает сводку как у диспетчера, даже без отдельной галочки «Сводка».
+        if (actor.CanViewAllRequests)
+        {
+            return true;
+        }
+
+        return User.IsInRole(AppRoles.Department) && actor.CanViewSummary;
+    }
+
+    /// <summary>Выбор подразделения и сводка «все»: админ, диспетчер или право «Все заявки».</summary>
+    private async Task<bool> CanPickSummaryUserAsync(CancellationToken cancellationToken)
+    {
+        if (User.IsInRole(AppRoles.Administrator) || User.IsInRole(AppRoles.Dispatcher))
+        {
+            return true;
+        }
+
         var actor = await users.GetUserAsync(User);
-        return actor is { CanViewSummary: true };
+        return actor is { IsActive: true, CanViewAllRequests: true };
     }
 }

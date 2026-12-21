@@ -134,7 +134,8 @@ public sealed class UserListModel(CrownApiClient api) : PageModel
 
     private void NormalizeFilters()
     {
-        Role = AppRoles.All.Contains(Role) ? Role : null;
+        // Заказчики вынесены на /users/customers.
+        Role = AppRoles.All.Contains(Role) && Role != AppRoles.Customer ? Role : null;
         if (string.Equals(Sort, "activity", StringComparison.OrdinalIgnoreCase))
         {
             Sort = "activity";
@@ -154,6 +155,7 @@ public sealed class UserListModel(CrownApiClient api) : PageModel
             ("skip", skip.ToString()),
             ("take", UiHelpers.PageSize.ToString()),
             ("role", Role),
+            ("excludeRole", Role is null ? AppRoles.Customer : null),
             ("sort", Sort),
             ("dir", Dir));
 

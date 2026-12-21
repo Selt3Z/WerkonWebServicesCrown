@@ -35,6 +35,9 @@ public sealed class ApplicationUser : IdentityUser<Guid>
     /// </summary>
     public bool CanViewAllRequests { get; set; }
 
+    /// <summary>Добавлять, править и удалять персонал любого подразделения и бригады.</summary>
+    public bool CanManageAllPersonnel { get; set; }
+
     /// <summary>
     /// Рейтинг бригад: доступ к разделу + фигурант рейтинга
     /// (подразделение = бригада).

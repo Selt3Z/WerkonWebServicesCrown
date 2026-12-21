@@ -886,6 +886,39 @@ namespace Crown.Api.Infrastructure.Persistence.Migrations
                     b.ToTable("FeedbackReports");
                 });
 
+            modelBuilder.Entity("Crown.Domain.Entities.FeedbackViewer", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("DisplayName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<Guid>("FeedbackReportId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("GrantedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("GrantedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("FeedbackReportId", "UserId")
+                        .IsUnique();
+
+                    b.ToTable("FeedbackViewers");
+                });
+
             modelBuilder.Entity("Crown.Domain.Entities.RequestAttachment", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1724,6 +1757,11 @@ namespace Crown.Api.Infrastructure.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasDefaultValue(false);
 
+                    b.Property<bool>("CanManageAllPersonnel")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
                     b.Property<bool>("CanManageEquipment")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("boolean")
@@ -2165,6 +2203,17 @@ namespace Crown.Api.Infrastructure.Persistence.Migrations
                     b.Navigation("FeedbackReport");
                 });
 
+            modelBuilder.Entity("Crown.Domain.Entities.FeedbackViewer", b =>
+                {
+                    b.HasOne("Crown.Domain.Entities.FeedbackReport", "FeedbackReport")
+                        .WithMany("Viewers")
+                        .HasForeignKey("FeedbackReportId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("FeedbackReport");
+                });
+
             modelBuilder.Entity("Crown.Domain.Entities.RequestAttachment", b =>
                 {
                     b.HasOne("Crown.Domain.Entities.ServiceRequest", "ServiceRequest")
@@ -2393,6 +2442,8 @@ namespace Crown.Api.Infrastructure.Persistence.Migrations
                     b.Navigation("Attachments");
 
                     b.Navigation("Messages");
+
+                    b.Navigation("Viewers");
                 });
 
             modelBuilder.Entity("Crown.Domain.Entities.ServiceRequest", b =>

@@ -30,7 +30,7 @@ public sealed class InspectionsController(
     AppTimeZone time,
     BrigadeInspectionImportService inspectionImport) : ControllerBase
 {
-    private const int MaxSequenceRetries = 3;
+    private const int MaxSequenceRetries = 8;
 
     // ---------- Import ----------
 
@@ -320,12 +320,17 @@ public sealed class InspectionsController(
             entity.Remarks.Add(remark);
         }
 
-        db.BrigadeInspections.Add(entity);
-        foreach (var person in built.NewPeople)
+        // Персонал пишем до проверки: иначе PostgreSQL может отвергнуть INSERT проверки,
+        // если CheckerPersonId/MasterPersonId ещё нет в PersonnelPeople (23503).
+        await SaveNewPeopleAsync(built.NewPeople, cancellationToken);
+
+        var missingPerson = await MissingInspectionPersonAsync(entity, cancellationToken);
+        if (missingPerson is not null)
         {
-            db.PersonnelPeople.Add(person);
+            return BadRequest(new { error = missingPerson.Value.Code, message = missingPerson.Value.Message });
         }
 
+        db.BrigadeInspections.Add(entity);
         DetachTrackedUsers();
 
         // Номер = max(kind)+1. Два оператора одновременно получат один и тот же номер:
@@ -344,7 +349,8 @@ public sealed class InspectionsController(
             }
             catch (DbUpdateException ex) when (attempt < MaxSequenceRetries && IsUniqueViolation(ex))
             {
-                // Сущности остаются Added после отката — просто пробуем с новым номером.
+                // Откат снимает INSERT, но трекер мог пометить проверку сохранённой — возвращаем Added.
+                RestorePendingInspection(entity);
             }
         }
 
@@ -383,6 +389,22 @@ public sealed class InspectionsController(
 
         // Удаление старых пунктов и запись новых — атомарно.
         await using var tx = await db.Database.BeginTransactionAsync(cancellationToken);
+
+        // BuildAsync уже поменял existing в трекере. Отцепляем, иначе SaveChanges персонала
+        // заодно обновит проверку и снова упрётся в FK, если человека ещё нет в таблице.
+        db.Entry(existing).State = EntityState.Detached;
+        await SaveNewPeopleAsync(built.NewPeople, cancellationToken);
+
+        var missingPerson = await MissingInspectionPersonAsync(existing, cancellationToken);
+        if (missingPerson is not null)
+        {
+            await tx.RollbackAsync(cancellationToken);
+            return BadRequest(new { error = missingPerson.Value.Code, message = missingPerson.Value.Message });
+        }
+
+        db.BrigadeInspections.Attach(existing);
+        db.Entry(existing).State = EntityState.Modified;
+
         await db.BrigadeInspectionRemarks
             .Where(x => x.InspectionId == existing.Id)
             .ExecuteDeleteAsync(cancellationToken);
@@ -391,11 +413,6 @@ public sealed class InspectionsController(
         {
             remark.InspectionId = existing.Id;
             db.BrigadeInspectionRemarks.Add(remark);
-        }
-
-        foreach (var person in built.NewPeople)
-        {
-            db.PersonnelPeople.Add(person);
         }
 
         DetachTrackedUsers();
@@ -570,9 +587,12 @@ public sealed class InspectionsController(
                 return BuildResult.Fail("department_invalid", "Подразделение проверяющего не найдено.");
             }
 
-            if (!await users.IsInRoleAsync(dept, AppRoles.Department))
+            // Заказчик тоже может быть проверяющей стороной: его создают прямо из формы.
+            var isDept = await users.IsInRoleAsync(dept, AppRoles.Department);
+            var isCustomer = await users.IsInRoleAsync(dept, AppRoles.Customer);
+            if (!isDept && !isCustomer)
             {
-                return BuildResult.Fail("department_not_department", "Проверяющий — только от подразделения.");
+                return BuildResult.Fail("department_not_department", "Проверяющий — подразделение или заказчик.");
             }
 
             departmentUserId = dept.Id;
@@ -618,13 +638,9 @@ public sealed class InspectionsController(
         }
         else
         {
+            // ФИО проверяющего можно не указывать: в колонке остаётся пустая строка.
             checkerName = Clean(request.CheckerName) ?? string.Empty;
             checkerPosition = Clean(request.CheckerPosition);
-        }
-
-        if (checkerName.Length == 0)
-        {
-            return BuildResult.Fail("checker_required", "Укажите проверяющего.");
         }
 
         // ----- Дата устранения: либо дата, либо произвольный текст -----
@@ -1372,6 +1388,80 @@ public sealed class InspectionsController(
 
     private static bool IsUniqueViolation(DbUpdateException ex) =>
         ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation };
+
+    /// <summary>
+    /// Новых мастера/проверяющего сохраняем отдельно и раньше проверки.
+    /// Один общий SaveChanges иногда шлёт INSERT проверки первым — тогда FK 23503.
+    /// </summary>
+    private async Task SaveNewPeopleAsync(
+        IReadOnlyList<PersonnelPerson> people,
+        CancellationToken cancellationToken)
+    {
+        if (people.Count == 0)
+        {
+            return;
+        }
+
+        foreach (var person in people)
+        {
+            if (db.Entry(person).State == EntityState.Detached)
+            {
+                db.PersonnelPeople.Add(person);
+            }
+        }
+
+        DetachTrackedUsers();
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
+    /// <summary>После отдельной записи персонала ссылка проверки обязана указывать на живую строку.</summary>
+    private async Task<(string Code, string Message)?> MissingInspectionPersonAsync(
+        BrigadeInspection entity,
+        CancellationToken cancellationToken)
+    {
+        if (entity.MasterPersonId is Guid masterId
+            && !await db.PersonnelPeople.AnyAsync(x => x.Id == masterId, cancellationToken))
+        {
+            return ("master_invalid", "Выбранный мастер не найден в персонале бригады.");
+        }
+
+        if (entity.CheckerPersonId is Guid checkerId
+            && !await db.PersonnelPeople.AnyAsync(x => x.Id == checkerId, cancellationToken))
+        {
+            return ("checker_invalid", "Проверяющий не найден в персонале выбранного подразделения.");
+        }
+
+        if (entity.FixResponsiblePersonId is Guid responsibleId
+            && !await db.PersonnelPeople.AnyAsync(x => x.Id == responsibleId, cancellationToken))
+        {
+            return ("fix_responsible_invalid", "Ответственный за устранение не найден.");
+        }
+
+        return null;
+    }
+
+    /// <summary>После неудачного INSERT номера проверка и её пункты должны снова уйти как Added.</summary>
+    private void RestorePendingInspection(BrigadeInspection entity)
+    {
+        var inspection = db.Entry(entity);
+        if (inspection.State != EntityState.Added)
+        {
+            inspection.State = EntityState.Added;
+        }
+
+        foreach (var remark in entity.Remarks)
+        {
+            var entry = db.Entry(remark);
+            if (entry.State == EntityState.Detached)
+            {
+                db.BrigadeInspectionRemarks.Add(remark);
+            }
+            else if (entry.State != EntityState.Added)
+            {
+                entry.State = EntityState.Added;
+            }
+        }
+    }
 
     /// <summary>UserManager шарит DbContext — иначе SaveChanges может UPDATE AspNetUsers по stale ConcurrencyStamp.</summary>
     private void DetachTrackedUsers()

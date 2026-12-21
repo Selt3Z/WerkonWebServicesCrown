@@ -6,7 +6,10 @@
 
 <div class="crown-page-head">
     <h1 class="section-title">Пользователи</h1>
-    <a class="btn btn-success" href="/users/edit">Добавить пользователя</a>
+    <div class="crown-page-head-actions d-flex gap-2">
+        <a class="btn btn-outline-secondary" href="/users/customers">Заказчики</a>
+        <a class="btn btn-success" href="/users/edit">Добавить пользователя</a>
+    </div>
 </div>
 
 @if (!string.IsNullOrEmpty(Model.Error))
@@ -19,7 +22,7 @@
         <label class="form-label" for="users-role">Роль</label>
         <select id="users-role" class="form-select" name="role" onchange="this.form.requestSubmit()">
             <option value="">Все роли</option>
-            @foreach (var role in AppRoles.All)
+            @foreach (var role in AppRoles.All.Where(r => r != AppRoles.Customer))
             {
                 if (Model.Role == role)
                 {

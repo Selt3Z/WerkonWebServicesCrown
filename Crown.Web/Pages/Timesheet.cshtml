@@ -75,7 +75,7 @@
             }
         </select>
     </div>
-    @if (Model.IsStaff)
+    @if (Model.CanManageAll)
     {
         <div class="filter-field filter-field-inline filter-field-grow">
             <label class="form-label" for="ts-owner">Подразделение</label>
@@ -102,7 +102,7 @@
     </div>
 </form>
 
-@if (Model.IsStaff && Model.OwnerUserId is null)
+@if (Model.CanManageAll && Model.OwnerUserId is null)
 {
     <p class="text-muted">Выберите подразделение — в строках будет его активный персонал.</p>
 }
@@ -124,12 +124,12 @@ else if (Model.People.Count == 0)
     var useDemo = Model.People.Count == 0;
 }
 
-@if (useDemo && !(Model.IsStaff && Model.OwnerUserId is null))
+@if (useDemo && !(Model.CanManageAll && Model.OwnerUserId is null))
 {
     <p class="text-muted small">Демо-строки (персонал пуст) — только для показа сетки.</p>
 }
 
-@if (!(Model.IsStaff && Model.OwnerUserId is null))
+@if (!(Model.CanManageAll && Model.OwnerUserId is null))
 {
     <div class="timesheet-legend mb-2">
         <span class="text-muted small me-2">Клик по ячейке — цикл кодов:</span>

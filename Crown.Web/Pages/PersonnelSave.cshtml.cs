@@ -31,9 +31,13 @@ public sealed class PersonnelSaveModel(CrownApiClient api) : PageModel
     public bool IsStaff =>
         User.IsInRole(AppRoles.Administrator) || User.IsInRole(AppRoles.Dispatcher);
 
+    /// <summary>Видит и правит персонал любого подразделения.</summary>
+    public bool CanManageAll =>
+        IsStaff || User.FindFirst(CrownAuthHandler.CanManageAllPersonnelClaim)?.Value == "1";
+
     public async Task<IActionResult> OnGetAsync()
     {
-        if (IsStaff)
+        if (CanManageAll)
         {
             await LoadOwnersAsync();
             if (Id is null && OwnerUserId is null)
@@ -66,7 +70,7 @@ public sealed class PersonnelSaveModel(CrownApiClient api) : PageModel
                 IsActive = person.Data.IsActive
             };
         }
-        else if (IsStaff)
+        else if (CanManageAll)
         {
             Input.OwnerUserId = OwnerUserId;
         }
@@ -76,7 +80,7 @@ public sealed class PersonnelSaveModel(CrownApiClient api) : PageModel
 
     public async Task<IActionResult> OnPostAsync()
     {
-        if (IsStaff)
+        if (CanManageAll)
         {
             await LoadOwnersAsync();
             Input.OwnerUserId ??= OwnerUserId;
@@ -119,7 +123,7 @@ public sealed class PersonnelSaveModel(CrownApiClient api) : PageModel
             return RedirectToPage("/Personnel");
         }
 
-        if (IsStaff)
+        if (CanManageAll)
         {
             await LoadOwnersAsync();
         }
@@ -142,13 +146,13 @@ public sealed class PersonnelSaveModel(CrownApiClient api) : PageModel
 
     private IActionResult RedirectBack()
     {
-        if (IsStaff && string.Equals(From, "all", StringComparison.OrdinalIgnoreCase))
+        if (CanManageAll && string.Equals(From, "all", StringComparison.OrdinalIgnoreCase))
         {
             return Redirect("/personnel");
         }
 
         var backOwner = Input.OwnerUserId ?? OwnerUserId;
-        return IsStaff && backOwner is Guid oid
+        return CanManageAll && backOwner is Guid oid
             ? Redirect($"/personnel?ownerUserId={oid}")
             : RedirectToPage("/Personnel");
     }

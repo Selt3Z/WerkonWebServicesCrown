@@ -38,6 +38,7 @@ else
                 <th>Статус</th>
                 <th>Сообщение</th>
                 <th class="num">Файлы</th>
+                <th class="num">Доступ</th>
                 <th></th>
             </tr>
             </thead>
@@ -52,6 +53,7 @@ else
                     <td>@(item.AwaitingStaff ? "Ждёт ответа" : "Ожидает пользователя")</td>
                     <td>@item.BodyPreview</td>
                     <td class="num">@(item.AttachmentCount > 0 ? item.AttachmentCount.ToString() : "—")</td>
+                    <td class="num">@(item.ViewerCount > 0 ? item.ViewerCount.ToString() : "—")</td>
                     <td class="text-end text-nowrap table-row-actions">
                         <form method="post" asp-page-handler="Delete" asp-route-id="@item.Id" class="d-inline">
                             <input type="hidden" name="q" value="@Model.Q" />

@@ -21,6 +21,7 @@ public sealed class CrownAuthHandler : AuthenticationHandler<AuthenticationSchem
     public const string CanViewWarehouseClaim = "perm_view_warehouse";
     public const string CanViewSummaryClaim = "perm_view_summary";
     public const string CanViewAllRequestsClaim = "perm_view_all_requests";
+    public const string CanManageAllPersonnelClaim = "perm_manage_all_personnel";
     public const string CanViewBrigadeRatingClaim = "perm_view_brigade_rating";
     public const string CanOperateBrigadeRatingClaim = "perm_operate_brigade_rating";
     public const string DocumentationEnabledClaim = "perm_docs";
@@ -58,6 +59,7 @@ public sealed class CrownAuthHandler : AuthenticationHandler<AuthenticationSchem
             new(CanViewWarehouseClaim, user.CanViewWarehouse ? "1" : "0"),
             new(CanViewSummaryClaim, user.CanViewSummary ? "1" : "0"),
             new(CanViewAllRequestsClaim, user.CanViewAllRequests ? "1" : "0"),
+            new(CanManageAllPersonnelClaim, user.CanManageAllPersonnel ? "1" : "0"),
             new(CanViewBrigadeRatingClaim, user.CanViewBrigadeRating ? "1" : "0"),
             new(CanOperateBrigadeRatingClaim, user.CanOperateBrigadeRating ? "1" : "0"),
             new(DocumentationEnabledClaim, user.DocumentationEnabled ? "1" : "0")

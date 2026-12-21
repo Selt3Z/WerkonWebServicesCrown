@@ -32,7 +32,8 @@
         <li><strong>Спецтехника</strong> — просмотр страницы «Спецтехника».</li>
         <li><strong>Склад</strong> — просмотр страницы «Склад».</li>
         <li><strong>Сводка</strong> — просмотр страницы «Сводка».</li>
-        <li><strong>Все заявки</strong> — видеть весь список и карточки заявок в системе (не только свои как инициатор/исполнитель). Не даёт права менять чужой workflow.</li>
+        <li><strong>Все заявки</strong> — видеть весь список и карточки заявок в системе (не только свои как инициатор/исполнитель). Не даёт права менять чужой workflow. Сводка как у диспетчера: по умолчанию все подразделения и выбор подразделения.</li>
+        <li><strong>Персонал всех</strong> — добавлять, править и удалять сотрудников любого подразделения и бригады. Без галочки можно вести только свой список.</li>
         <li><strong>Рейтинг бригад</strong> — только просмотр: раздел, рейтинг и таблицы остановок/проверок.</li>
         <li><strong>Оператор рейтинга</strong> — работа с разделом: добавление, правка и удаление остановок, проверок, пунктов акта и выполняемых работ.</li>
         <li><strong>Документация</strong> — общий доступ к разделу Документация (меню). Конкретные каталоги и запись — в «Доступ к документации».</li>
@@ -66,7 +67,8 @@
                 <th class="text-center" title="Просмотр страницы Спецтехника">СТ</th>
                 <th class="text-center" title="Просмотр страницы Склад">Склад</th>
                 <th class="text-center" title="Просмотр страницы Сводка">Сводка</th>
-                <th class="text-center" title="Просмотр всех заявок в системе (список и карточки)">Все заявки</th>
+                <th class="text-center" title="Просмотр всех заявок и сводка по всем подразделениям">Все заявки</th>
+                <th class="text-center" title="Редактирование персонала любого подразделения">Перс. всех</th>
                 <th class="text-center" title="Просмотр рейтинга бригад: рейтинг и таблицы остановок/проверок">РБ</th>
                 <th class="text-center" title="Работа с рейтингом бригад: остановки, проверки, пункты акта, выполняемые работы">Оп. РБ</th>
                 <th class="text-center" title="Общий доступ к Документации (меню); каталоги — в настройках ACL">Док.</th>
@@ -127,6 +129,9 @@
                         <input class="form-check-input" type="checkbox" name="Rows[@i].CanViewAllRequests" value="true" @(row.CanViewAllRequests ? "checked" : null) />
                     </td>
                     <td class="text-center">
+                        <input class="form-check-input" type="checkbox" name="Rows[@i].CanManageAllPersonnel" value="true" @(row.CanManageAllPersonnel ? "checked" : null) />
+                    </td>
+                    <td class="text-center">
                         <input class="form-check-input" type="checkbox" name="Rows[@i].CanViewBrigadeRating" value="true" @(row.CanViewBrigadeRating ? "checked" : null) />
                     </td>
                     <td class="text-center">
@@ -139,7 +144,7 @@
             }
             @if (Model.Users.Count == 0)
             {
-                <tr><td colspan="12" class="text-muted text-center">Нет пользователей с ролями «Подразделение», «Заказчик» или «Бригада».</td></tr>
+                <tr><td colspan="13" class="text-muted text-center">Нет пользователей с ролями «Подразделение», «Заказчик» или «Бригада».</td></tr>
             }
             </tbody>
         </table>

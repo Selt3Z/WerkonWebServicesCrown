@@ -28,6 +28,30 @@ public sealed class FeedbackListItemResponse
     public int AttachmentCount { get; set; }
     public int MessageCount { get; set; }
     public bool HasStaffReply { get; set; }
+
+    /// <summary>true = обращение открыл админ, текущий пользователь не автор.</summary>
+    public bool Shared { get; set; }
+
+    public int ViewerCount { get; set; }
+}
+
+public sealed class FeedbackViewerResponse
+{
+    public Guid UserId { get; set; }
+    public string DisplayName { get; set; } = string.Empty;
+    public DateTimeOffset GrantedAt { get; set; }
+}
+
+public sealed class GrantFeedbackViewerRequest
+{
+    public Guid UserId { get; set; }
+}
+
+public sealed class FeedbackShareCandidateResponse
+{
+    public Guid Id { get; set; }
+    public string DisplayName { get; set; } = string.Empty;
+    public string UserName { get; set; } = string.Empty;
 }
 
 public sealed class FeedbackDetailResponse

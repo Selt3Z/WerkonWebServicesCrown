@@ -100,6 +100,115 @@ public sealed class BrigadeRatingController(
         return Ok(items);
     }
 
+    /// <summary>Активные заказчики — селект проверяющего и список на /users/customers не смешиваем: оператору рейтинга api/users закрыт.</summary>
+    [HttpGet("customers")]
+    public async Task<ActionResult<List<RequestAssigneeResponse>>> ListCustomers(
+        CancellationToken cancellationToken = default)
+    {
+        if (!await CanViewAsync(cancellationToken))
+        {
+            return Forbid();
+        }
+
+        var items = (await users.GetUsersInRoleAsync(AppRoles.Customer))
+            .Where(u => u.IsActive)
+            .OrderBy(u => DisplayOf(u, isBrigade: false))
+            .ThenBy(u => u.UserName)
+            .Select(u => new RequestAssigneeResponse
+            {
+                Id = u.Id,
+                UserName = u.UserName ?? string.Empty,
+                DisplayName = DisplayOf(u, isBrigade: false)
+            })
+            .ToList();
+
+        return Ok(items);
+    }
+
+    /// <summary>
+    /// Заказчик из формы рейтинга: только название.
+    /// Логин — транслит, пароль не задаём (войти нельзя, пока админ не выдаст пароль).
+    /// </summary>
+    [HttpPost("customers")]
+    public async Task<ActionResult<RequestAssigneeResponse>> CreateCustomer(
+        [FromBody] CreateRatingCustomerRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (!await CanOperateAsync(cancellationToken))
+        {
+            return Forbid();
+        }
+
+        var displayName = (request.DisplayName ?? string.Empty).Trim();
+        if (displayName.Length == 0)
+        {
+            return BadRequest(new { error = "customer_name_required", message = "Укажите название заказчика." });
+        }
+
+        if (displayName.Length > 200)
+        {
+            return BadRequest(new { error = "field_too_long", message = "Название заказчика длиннее 200 символов." });
+        }
+
+        var existing = (await users.GetUsersInRoleAsync(AppRoles.Customer))
+            .FirstOrDefault(u => u.IsActive
+                && string.Equals((u.DisplayName ?? string.Empty).Trim(), displayName, StringComparison.OrdinalIgnoreCase));
+        if (existing is not null)
+        {
+            return Ok(new RequestAssigneeResponse
+            {
+                Id = existing.Id,
+                UserName = existing.UserName ?? string.Empty,
+                DisplayName = DisplayOf(existing, isBrigade: false)
+            });
+        }
+
+        var baseLogin = LoginNormalizer.Normalize(LoginTransliterator.FromDisplayName(displayName));
+        // Хвост под числовой суффикс, Identity UserName — до 256.
+        if (baseLogin.Length > 240)
+        {
+            baseLogin = baseLogin[..240];
+        }
+
+        var login = baseLogin;
+        for (var n = 2; await users.FindByNameAsync(login) is not null; n++)
+        {
+            login = baseLogin + n;
+        }
+
+        var user = new ApplicationUser
+        {
+            Id = Guid.NewGuid(),
+            UserName = login,
+            DisplayName = displayName,
+            Email = $"{login}@local",
+            EmailConfirmed = true,
+            IsActive = true
+        };
+
+        // Сначала без пароля: заказчик из рейтинга не должен входить, пока пароль не зададут.
+        var created = await users.CreateAsync(user);
+        if (!created.Succeeded)
+        {
+            DetachTrackedUsers();
+            var password = "Aa1" + Guid.NewGuid().ToString("N")[..10];
+            created = await users.CreateAsync(user, password);
+        }
+
+        if (!created.Succeeded)
+        {
+            return BadRequest(ApiErrors.FromIdentityErrors(created.Errors));
+        }
+
+        await users.AddToRoleAsync(user, AppRoles.Customer);
+        return Ok(new RequestAssigneeResponse
+        {
+            Id = user.Id,
+            UserName = user.UserName ?? string.Empty,
+            DisplayName = DisplayOf(user, isBrigade: false)
+        });
+    }
+
     // ---------- Справочник пунктов акта ----------
 
     [HttpGet("act-items")]
@@ -1939,11 +2048,8 @@ public sealed class BrigadeRatingController(
         }
         else
         {
+            // Подразделение и ФИО «кто остановил» можно не указывать.
             stoppedByName = (request.StoppedByName ?? string.Empty).Trim();
-            if (string.IsNullOrWhiteSpace(stoppedByName))
-            {
-                return (null, null, "Укажите, кто остановил.", "stopped_by_required");
-            }
         }
 
         var notes = string.IsNullOrWhiteSpace(request.Notes) ? null : request.Notes.Trim();

@@ -122,7 +122,8 @@ public sealed class FeedbackNewModel(CrownApiClient api) : PageModel
         var canViewWarehouse = isStaff
             || User.FindFirst(CrownAuthHandler.CanViewWarehouseClaim)?.Value == "1";
         var canViewSummary = isStaff
-            || User.FindFirst(CrownAuthHandler.CanViewSummaryClaim)?.Value == "1";
+            || User.FindFirst(CrownAuthHandler.CanViewSummaryClaim)?.Value == "1"
+            || User.FindFirst(CrownAuthHandler.CanViewAllRequestsClaim)?.Value == "1";
         var canOperateBrigadeRating = isStaff
             || User.FindFirst(CrownAuthHandler.CanOperateBrigadeRatingClaim)?.Value == "1";
         var canViewBrigadeRating = isStaff

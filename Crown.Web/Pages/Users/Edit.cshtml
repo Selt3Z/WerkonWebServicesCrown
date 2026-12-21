@@ -2,10 +2,12 @@
 @model UserEditModel
 @inject AppTime Time
 @{
-    ViewData["Title"] = Model.IsNew ? "Новый пользователь" : "Редактирование пользователя";
+    ViewData["Title"] = Model.IsNew
+        ? (Model.CustomerContext ? "Новый заказчик" : "Новый пользователь")
+        : (Model.CustomerContext ? "Редактирование заказчика" : "Редактирование пользователя");
 }
 
-<h1 class="section-title">@(Model.IsNew ? "Новый пользователь" : "Редактирование пользователя")</h1>
+<h1 class="section-title">@ViewData["Title"]</h1>
 
 @if (!string.IsNullOrEmpty(Model.Error))
 {
@@ -13,6 +15,7 @@
 }
 
 <form method="post" class="form-panel crown-form">
+    <input type="hidden" asp-for="Customer" />
     @if (!Model.IsNew && Model.LastActivityAtUtc.HasValue)
     {
         <p class="user-last-activity">
@@ -43,7 +46,12 @@
 
     <div class="mb-3">
         <label class="form-label" asp-for="Input.Role">Роль</label>
-        @if (Model.IsNew)
+        @if (Model.IsNew && Model.Customer)
+        {
+            <div class="form-control-plaintext">@AppRoles.Display(AppRoles.Customer)</div>
+            <input type="hidden" asp-for="Input.Role" />
+        }
+        else if (Model.IsNew)
         {
             <select class="form-select" asp-for="Input.Role" id="user-role">
                 @foreach (var r in AppRoles.All)
@@ -137,7 +145,7 @@
 
     <div class="crown-form-actions">
         <button type="submit" class="btn btn-primary">Сохранить</button>
-        <a class="btn btn-secondary" href="/users">Отмена</a>
+        <a class="btn btn-secondary" href="@Model.ListUrl">Отмена</a>
     </div>
 </form>
 

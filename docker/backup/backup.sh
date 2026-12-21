@@ -20,7 +20,7 @@ POSTGRES_WAIT_SECONDS="${POSTGRES_WAIT_SECONDS:-5}"
 DUMP_RETRIES="${DUMP_RETRIES:-3}"
 DUMP_RETRY_SECONDS="${DUMP_RETRY_SECONDS:-10}"
 # Стабильный host для restic (не ID контейнера) — иначе forget раздувается на каждый recreate.
-RESTIC_HOST="${RESTIC_HOST_TAG:-ratchet-server}"
+RESTIC_HOST="${RESTIC_HOST_TAG:-crown-server}"
 # Не блокировать контейнер часами на prune по старым host'ам.
 RESTIC_TIMEOUT_SECONDS="${RESTIC_TIMEOUT_SECONDS:-1800}"
 
@@ -69,10 +69,20 @@ EOF
   mv -f "${tmp}" "${STATUS_FILE}"
 }
 
+# Новые дампы — crown-*, старые ratchet-* ещё читаем и крутим ретеншеном.
+dump_name_match() {
+  # $1 = каталог, дальше аргументы find после -type f
+  local dir="$1"
+  shift
+  # crown-upload-* не трогаем: их кладёт UI, ретеншен планировщика к ним не относился.
+  find "${dir}" -maxdepth 1 -type f \( -name 'crown-[0-9]*.sql.gz' -o -name 'crown-week-*.sql.gz' -o -name 'ratchet-*.sql.gz' \) "$@"
+}
+
 # Удаляем обрубки от упавших pg_dump (gzip «пустого» потока ≈ 20 байт).
 cleanup_junk_dumps() {
-  find "${BACKUP_DIR}" "${WEEKLY_DIR}" -maxdepth 1 -type f -name 'ratchet-*.sql.gz' -size -100c -delete 2>/dev/null || true
-  find "${BACKUP_DIR}" -maxdepth 1 -type f -name 'ratchet-*.sql.gz.partial' -mtime +1 -delete 2>/dev/null || true
+  dump_name_match "${BACKUP_DIR}" -size -100c -delete 2>/dev/null || true
+  dump_name_match "${WEEKLY_DIR}" -size -100c -delete 2>/dev/null || true
+  find "${BACKUP_DIR}" -maxdepth 1 -type f \( -name 'crown-[0-9]*.sql.gz.partial' -o -name 'ratchet-*.sql.gz.partial' \) -mtime +1 -delete 2>/dev/null || true
 }
 
 wait_for_postgres() {
@@ -104,7 +114,7 @@ rotate_daily_retention() {
     return 0
   fi
 
-  find "${BACKUP_DIR}" -maxdepth 1 -type f -name 'ratchet-*.sql.gz' -mtime +"${retention_days}" -delete
+  dump_name_match "${BACKUP_DIR}" -mtime +"${retention_days}" -delete
   echo "Daily retention applied: keep last ${retention_days} day(s)."
 }
 
@@ -115,7 +125,7 @@ promote_weekly_if_sunday() {
     return 0
   fi
 
-  local weekly_file="${WEEKLY_DIR}/ratchet-week-$(date -u +%Y-W%V).sql.gz"
+  local weekly_file="${WEEKLY_DIR}/crown-week-$(date -u +%Y-W%V).sql.gz"
   cp -f "${dump_file}" "${weekly_file}"
   echo "Weekly copy created: ${weekly_file}"
 }
@@ -128,7 +138,7 @@ rotate_weekly_retention() {
   fi
 
   local retention_days=$((retention_weeks * 7))
-  find "${WEEKLY_DIR}" -maxdepth 1 -type f -name 'ratchet-*.sql.gz' -mtime +"${retention_days}" -delete
+  dump_name_match "${WEEKLY_DIR}" -mtime +"${retention_days}" -delete
   echo "Weekly retention applied: keep last ${retention_weeks} week(s)."
 }
 
@@ -175,7 +185,7 @@ create_dump() {
 
   local timestamp
   timestamp="$(date -u +"%Y%m%dT%H%M%SZ")"
-  LAST_DUMP_FILE="${BACKUP_DIR}/ratchet-${timestamp}.sql.gz"
+  LAST_DUMP_FILE="${BACKUP_DIR}/crown-${timestamp}.sql.gz"
 
   echo "Starting PostgreSQL backup..."
   write_status "running" "Dumping database…" 0 15
@@ -237,12 +247,18 @@ run_restic_for_file() {
   run_restic_cmd snapshots >/dev/null 2>&1 || run_restic_cmd init
 
   # Фиксированный --host: forget/prune не плодит политику на каждый ID контейнера.
-  run_restic_cmd backup "${dump_file}" --host "${RESTIC_HOST}" --tag ratchet-db
+  run_restic_cmd backup "${dump_file}" --host "${RESTIC_HOST}" --tag crown-db
 
   # group-by tags: одна политика на все snapshot'ы с тегом (в т.ч. старые с чужим hostname).
   # Без этого forget идёт по каждому container-id host и UI/API висит на 5% десятки минут.
+  # ratchet-db — снимки до переименования; два forget, иначе --tag A --tag B потребует оба тега сразу.
   write_status "running" "Applying restic retention…" "${LAST_DUMP_SIZE}" 92
   echo "Applying restic retention (keep daily=${RESTIC_KEEP_DAILY:-7}, weekly=${RESTIC_KEEP_WEEKLY:-4}, group-by=tags)…"
+  run_restic_cmd forget \
+    --tag crown-db \
+    --group-by tags \
+    --keep-daily "${RESTIC_KEEP_DAILY:-7}" \
+    --keep-weekly "${RESTIC_KEEP_WEEKLY:-4}"
   run_restic_cmd forget \
     --tag ratchet-db \
     --group-by tags \

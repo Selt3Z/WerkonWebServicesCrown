@@ -12,6 +12,9 @@ public sealed class FeedbackDetailModel(CrownApiClient api, AppTime appTime) : P
 {
     public FeedbackDetail? Item { get; private set; }
 
+    /// <summary>Чужое обращение, которое админ открыл текущему пользователю.</summary>
+    public bool Shared { get; private set; }
+
     public string? Error { get; private set; }
 
     [BindProperty]
@@ -111,6 +114,8 @@ public sealed class FeedbackDetailModel(CrownApiClient api, AppTime appTime) : P
         }
 
         Item = result.Data;
+        var me = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+        Shared = Guid.TryParse(me, out var myId) && result.Data.UserId != myId;
         return Page();
     }
 

@@ -1,0 +1,194 @@
+@page "/users/customers"
+@model CustomerListModel
+@{
+    ViewData["Title"] = "Заказчики";
+}
+
+<div class="crown-page-head">
+    <h1 class="section-title">Заказчики</h1>
+    <div class="crown-page-head-actions d-flex gap-2">
+        <a class="btn btn-outline-secondary" href="/users">Пользователи</a>
+        <a class="btn btn-success" href="/users/edit?customer=true">Добавить заказчика</a>
+    </div>
+</div>
+
+@if (!string.IsNullOrEmpty(Model.Error))
+{
+    <div class="alert alert-danger">@Model.Error</div>
+}
+
+<form method="get" class="list-filters mb-3" id="users-filters">
+    <div class="filter-field filter-field-inline">
+        <label class="form-label" for="users-activity-sort">Сортировка</label>
+        <select id="users-activity-sort" class="form-select">
+            @if (Model.Sort != "activity")
+            {
+                <option value="" selected>По логину</option>
+            }
+            else
+            {
+                <option value="">По логину</option>
+            }
+            @if (Model.Sort == "activity" && Model.Dir == "desc")
+            {
+                <option value="desc" selected>Активность: сначала недавние</option>
+            }
+            else
+            {
+                <option value="desc">Активность: сначала недавние</option>
+            }
+            @if (Model.Sort == "activity" && Model.Dir == "asc")
+            {
+                <option value="asc" selected>Активность: сначала давние</option>
+            }
+            else
+            {
+                <option value="asc">Активность: сначала давние</option>
+            }
+        </select>
+    </div>
+    <input type="hidden" name="sort" id="users-sort" value="@Model.Sort" />
+    <input type="hidden" name="dir" id="users-dir" value="@Model.Dir" />
+</form>
+
+<div class="crown-table-wrap schedule-desktop-table">
+    <table class="table crown-table users-list-table">
+        <colgroup>
+            <col class="users-col-username" />
+            <col class="users-col-name" />
+            <col class="users-col-role" />
+            <col class="users-col-status" />
+            <col />
+            <col class="users-col-actions" />
+        </colgroup>
+        <thead>
+        <tr>
+            <th>Логин</th>
+            <th>Имя</th>
+            <th>Роль</th>
+            <th>Статус</th>
+            <th>
+                <a class="crown-sort-link @(Model.Sort == "activity" ? "is-active" : null)" href="@Model.ActivitySortUrl">Активность@(UiHelpers.SortMark("activity", Model.Sort, Model.Dir))</a>
+            </th>
+            <th></th>
+        </tr>
+        </thead>
+        <tbody data-infinite-scroll
+               data-more-url="@Model.MoreUrl("More")"
+               data-skip="@Model.Items.Count"
+               data-has-more="@(Model.HasMore ? "true" : "false")">
+        @if (Model.Items.Count == 0 && string.IsNullOrEmpty(Model.Error))
+        {
+            <tr class="crown-empty-row"><td colspan="6" class="text-muted text-center">Заказчиков нет.</td></tr>
+        }
+        else
+        {
+            <partial name="_UserRows" model="Model.Items" />
+        }
+        </tbody>
+    </table>
+</div>
+
+<div class="schedule-mobile-cards"
+     data-infinite-scroll
+     data-more-url="@Model.MoreUrl("MoreCards")"
+     data-skip="@Model.Items.Count"
+     data-has-more="@(Model.HasMore ? "true" : "false")">
+    @if (Model.Items.Count == 0 && string.IsNullOrEmpty(Model.Error))
+    {
+        <p class="text-muted text-center mb-0">Заказчиков нет.</p>
+    }
+    else
+    {
+        <partial name="_UserCards" model="Model.Items" />
+    }
+</div>
+<div class="infinite-scroll-sentinel" hidden></div>
+
+<div id="user-delete-dialog" class="typed-confirm-backdrop" hidden>
+    <div class="typed-confirm-dialog entity-panel" role="dialog" aria-modal="true" aria-labelledby="user-delete-title">
+        <h2 id="user-delete-title" class="section-title">Удалить заказчика</h2>
+        <p class="confirm-dialog-message" id="user-delete-help"></p>
+        <div class="typed-confirm-field mb-3">
+            <label class="form-label" for="user-delete-confirm">Введите логин для подтверждения</label>
+            <input id="user-delete-confirm" class="form-control" autocomplete="off" />
+        </div>
+        <div class="confirm-dialog-actions action-bar mb-0">
+            <button type="button" class="btn btn-outline-secondary" id="user-delete-cancel">Отмена</button>
+            <button type="button" class="btn btn-danger" id="user-delete-submit" disabled>Удалить</button>
+        </div>
+        <form method="post" asp-page-handler="Delete" id="user-delete-form" class="d-none">
+            <input type="hidden" name="id" id="user-delete-id" />
+            <input type="hidden" name="userName" id="user-delete-name" />
+            <input type="hidden" name="confirmation" id="user-delete-confirmation" />
+            <input type="hidden" name="sort" value="@Model.Sort" />
+            <input type="hidden" name="dir" value="@Model.Dir" />
+        </form>
+    </div>
+</div>
+
+<script>
+(() => {
+  const dialog = document.getElementById('user-delete-dialog');
+  const help = document.getElementById('user-delete-help');
+  const input = document.getElementById('user-delete-confirm');
+  const submit = document.getElementById('user-delete-submit');
+  const cancel = document.getElementById('user-delete-cancel');
+  const form = document.getElementById('user-delete-form');
+  const idField = document.getElementById('user-delete-id');
+  const nameField = document.getElementById('user-delete-name');
+  const confField = document.getElementById('user-delete-confirmation');
+  let expected = '';
+
+  function close() {
+    dialog.hidden = true;
+    input.value = '';
+    expected = '';
+    submit.disabled = true;
+  }
+
+  function sync() {
+    submit.disabled = input.value.trim() !== expected;
+  }
+
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-user-delete]');
+    if (!btn) return;
+    e.preventDefault();
+    e.stopPropagation();
+    expected = btn.getAttribute('data-user-name') || '';
+    idField.value = btn.getAttribute('data-user-id') || '';
+    nameField.value = expected;
+    help.textContent = 'Для удаления заказчика «' + expected + '» введите его логин. Это действие нельзя отменить.';
+    input.value = '';
+    submit.disabled = true;
+    dialog.hidden = false;
+    input.focus();
+  });
+
+  const activitySort = document.getElementById('users-activity-sort');
+  activitySort?.addEventListener('change', () => {
+    const form = document.getElementById('users-filters');
+    const sort = document.getElementById('users-sort');
+    const dir = document.getElementById('users-dir');
+    if (!form || !sort || !dir) return;
+    if (activitySort.value === 'asc' || activitySort.value === 'desc') {
+      sort.value = 'activity';
+      dir.value = activitySort.value;
+    } else {
+      sort.value = '';
+      dir.value = '';
+    }
+    form.requestSubmit();
+  });
+
+  input.addEventListener('input', sync);
+  cancel.addEventListener('click', close);
+  dialog.addEventListener('click', (e) => { if (e.target === dialog) close(); });
+  submit.addEventListener('click', () => {
+    if (submit.disabled) return;
+    confField.value = input.value.trim();
+    form.requestSubmit();
+  });
+})();
+</script>

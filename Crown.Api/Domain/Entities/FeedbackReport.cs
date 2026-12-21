@@ -29,4 +29,6 @@ public sealed class FeedbackReport
     public List<FeedbackAttachment> Attachments { get; set; } = [];
 
     public List<FeedbackMessage> Messages { get; set; } = [];
+
+    public List<FeedbackViewer> Viewers { get; set; } = [];
 }
