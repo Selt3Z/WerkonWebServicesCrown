@@ -1,18 +1,18 @@
-@model List<PersonnelPerson>
+@model (List<PersonnelPerson> Items, bool ShowOwner, bool FromAll)
 @{
-    var showOwner = ViewData["ShowPersonnelOwner"] as bool? == true;
-    var fromAll = ViewData["PersonnelFromAll"] as bool? == true;
+    var items = Model.Items;
+    var showOwner = Model.ShowOwner;
+    var fromAll = Model.FromAll;
 }
-@foreach (var p in Model)
+@foreach (var p in items)
 {
-    <div class="schedule-card table-row-action @(p.IsActive ? null : "crown-row-archived")"
+    <div class="schedule-card table-row-action"
          data-href="@(fromAll ? $"/personnel/edit/{p.Id}?from=all" : $"/personnel/edit/{p.Id}")"
          tabindex="0"
          role="link"
          aria-label="Сотрудник: @p.FullName">
         <div class="schedule-card-header">
             <span class="schedule-card-time">@(p.Position ?? "—")</span>
-            <span class="schedule-card-header-trailing">@(p.IsActive ? "Активен" : "Неактивен")</span>
         </div>
         <div class="schedule-card-title">@p.FullName</div>
         @if (showOwner)

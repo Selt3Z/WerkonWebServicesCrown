@@ -307,6 +307,7 @@ public sealed class SupervisorSummaryController(
             CreatedAt = now
         };
 
+        // Нарушения необязательны: визит без пунктов всё равно учитывается в рейтинге.
         await ApplyViolationsAsync(visit, request.Violations, cancellationToken);
         db.SupervisorVisits.Add(visit);
         await db.SaveChangesAsync(cancellationToken);
@@ -359,6 +360,7 @@ public sealed class SupervisorSummaryController(
 
         db.SupervisorViolations.RemoveRange(visit.Violations);
         visit.Violations.Clear();
+        // Пустой список — визит остаётся «без нарушений», запись не удаляем.
         await ApplyViolationsAsync(visit, request.Violations, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
 
@@ -428,11 +430,18 @@ public sealed class SupervisorSummaryController(
 
     private async Task ApplyViolationsAsync(
         SupervisorVisit visit,
-        List<SaveSupervisorViolationRequest> items,
+        List<SaveSupervisorViolationRequest>? items,
         CancellationToken cancellationToken)
     {
+        var raw = items ?? [];
+        // Нарушения необязательны: визит без пунктов всё равно сохраняется.
+        if (raw.Count == 0)
+        {
+            return;
+        }
+
         var order = 0;
-        foreach (var item in items)
+        foreach (var item in raw)
         {
             var typeText = CleanRequired(item.ViolationTypeText, 2000);
             Guid? actItemId = null;
@@ -468,7 +477,7 @@ public sealed class SupervisorSummaryController(
                 continue;
             }
 
-            visit.Violations.Add(new SupervisorViolation
+            var violation = new SupervisorViolation
             {
                 Id = Guid.NewGuid(),
                 VisitId = visit.Id,
@@ -482,7 +491,24 @@ public sealed class SupervisorSummaryController(
                 FixProposal = Clean(item.FixProposal, 2000),
                 Note = Clean(item.Note, 2000),
                 SortOrder = order++
-            });
+            };
+            visit.Violations.Add(violation);
+            // Guid задаём сами: на Update EF иначе считает новую строку существующей и шлёт UPDATE.
+            MarkViolationAdded(violation);
+        }
+    }
+
+    /// <summary>Новое нарушение всегда INSERT, даже если ключ уже проставлен.</summary>
+    private void MarkViolationAdded(SupervisorViolation violation)
+    {
+        var entry = db.Entry(violation);
+        if (entry.State == EntityState.Detached)
+        {
+            db.SupervisorViolations.Add(violation);
+        }
+        else if (entry.State != EntityState.Added)
+        {
+            entry.State = EntityState.Added;
         }
     }
 

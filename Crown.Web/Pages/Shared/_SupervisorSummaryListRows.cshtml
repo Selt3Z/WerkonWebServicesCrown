@@ -12,7 +12,16 @@
         <td>@s.WellNumber</td>
         <td>@(s.Workshop ?? "—")</td>
         <td>@s.SupervisorName</td>
-        <td>@s.ViolationCount</td>
+        <td>
+            @if (s.ViolationCount == 0)
+            {
+                <span class="text-muted">без нарушений</span>
+            }
+            else
+            {
+                @s.ViolationCount
+            }
+        </td>
         <td>@s.TotalStopHours.ToString("0.##")</td>
         <td>@s.TotalPenaltyHours.ToString("0.##")</td>
     </tr>

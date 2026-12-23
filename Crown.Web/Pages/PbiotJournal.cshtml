@@ -1,0 +1,86 @@
+@page "/pbiot/journal"
+@model PbiotJournalModel
+@{
+    ViewData["Title"] = "Журнал";
+    Layout = "_PbiotLayout";
+}
+
+<section class="pbiot-card @(Model.Journal is null ? null : "pbiot-card-journal")">
+    <h1 class="section-title">Журнал тестирования</h1>
+
+    @if (!string.IsNullOrEmpty(Model.Error))
+    {
+        <div class="alert alert-danger">@Model.Error</div>
+    }
+
+    @if (Model.Journal is null)
+    {
+        <form method="post" autocomplete="off">
+            <div class="mb-3">
+                <label class="form-label" for="pbiot-journal-password">Пароль проктора</label>
+                <input class="form-control" type="password" id="pbiot-journal-password" name="Password"
+                       autocomplete="new-password" required />
+                <div class="form-text">Пароль учётной записи test.</div>
+            </div>
+            <button type="submit" class="btn btn-primary">Открыть</button>
+            <a class="btn btn-secondary" href="/pbiot">Назад</a>
+        </form>
+    }
+    else
+    {
+        <div class="d-flex gap-2 flex-wrap mb-3">
+            <a class="btn btn-primary" download="pbiot-journal.xlsx"
+               href="data:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;base64,@Model.Journal.ExcelBase64">Скачать Excel</a>
+            <a class="btn btn-secondary" href="/pbiot">Закрыть журнал</a>
+        </div>
+
+        @if (Model.Journal.Items.Count == 0)
+        {
+            <p class="text-muted">Завершённых попыток пока нет.</p>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table crown-table">
+                    <thead>
+                        <tr>
+                            <th>Окончание</th>
+                            <th>ФИО</th>
+                            <th>Дата рождения</th>
+                            <th>Должность</th>
+                            <th>Счёт</th>
+                            <th>Результат</th>
+                            <th>Текстовые ответы</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var item in Model.Journal.Items)
+                        {
+                            <tr>
+                                <td>@Model.FormatTime(item.FinishedAtUtc)</td>
+                                <td>@item.FullName</td>
+                                <td>@item.BirthDate.ToString("dd.MM.yyyy")</td>
+                                <td>@item.Position</td>
+                                <td>@item.CorrectCount/@item.QuestionCount</td>
+                                <td class="@(item.Passed ? "text-success" : "text-danger")">@(item.Passed ? "Сдал" : "Не сдал")</td>
+                                <td>
+                                    @if (item.TextAnswers.Count > 0)
+                                    {
+                                        <details>
+                                            <summary>@item.TextAnswers.Count</summary>
+                                            @foreach (var answer in item.TextAnswers)
+                                            {
+                                                <div class="pbiot-question-text">@answer.Number. @answer.Question</div>
+                                                <div class="pbiot-text-answer mb-2">@(string.IsNullOrWhiteSpace(answer.Answer) ? "— нет ответа —" : answer.Answer)</div>
+                                            }
+                                        </details>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    }
+</section>

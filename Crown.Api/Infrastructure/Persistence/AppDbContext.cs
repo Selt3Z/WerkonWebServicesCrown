@@ -74,6 +74,8 @@ public sealed class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRo
             entity.HasIndex(x => x.IsUrgent);
             entity.HasIndex(x => x.SubmittedAt);
             entity.HasIndex(x => x.IsArchived);
+            entity.HasIndex(x => x.IgnoreAckMailSentAt);
+            entity.HasIndex(x => x.IgnoreWorkMailSentAt);
             entity.HasQueryFilter(x => !x.IsArchived);
             entity.HasIndex(x => x.InitiatorUserId);
             entity.HasIndex(x => x.ExecutorUserId);
@@ -248,6 +250,12 @@ public sealed class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRo
             entity.Property(x => x.DocumentationTitle).HasMaxLength(200);
             entity.Property(x => x.BrigadeNumber).HasMaxLength(50);
             entity.Property(x => x.BrigadeWorkshop).HasMaxLength(100);
+            entity.HasIndex(x => x.IgnoreNotifyUserId);
+            // SetNull: подразделение остаётся, ссылка на получателя снимается.
+            entity.HasOne<ApplicationUser>()
+                .WithMany()
+                .HasForeignKey(x => x.IgnoreNotifyUserId)
+                .OnDelete(DeleteBehavior.SetNull);
         });
 
         modelBuilder.Entity<DocumentationLibrary>(entity =>

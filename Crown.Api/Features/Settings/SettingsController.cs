@@ -9,6 +9,7 @@ using Crown.Infrastructure.Backups;
 using Crown.Infrastructure.Export;
 using Crown.Infrastructure.Identity;
 using Crown.Infrastructure.Import;
+using Crown.Infrastructure.Mail;
 using Crown.Infrastructure.Settings;
 
 namespace Crown.Features.Settings;
@@ -23,25 +24,37 @@ public sealed class SettingsController : ControllerBase
     private readonly DataExportService _dataExportService;
     private readonly CatalogPartImportService _catalogPartImportService;
     private readonly WarehousePartImportService _warehousePartImportService;
+    private readonly SmtpSettingsService _smtpSettingsService;
 
     public SettingsController(
         AppSettingsService appSettingsService,
         BackupStatusReader backupStatusReader,
         DataExportService dataExportService,
         CatalogPartImportService catalogPartImportService,
-        WarehousePartImportService warehousePartImportService)
+        WarehousePartImportService warehousePartImportService,
+        SmtpSettingsService smtpSettingsService)
     {
         _appSettingsService = appSettingsService;
         _backupStatusReader = backupStatusReader;
         _dataExportService = dataExportService;
         _catalogPartImportService = catalogPartImportService;
         _warehousePartImportService = warehousePartImportService;
+        _smtpSettingsService = smtpSettingsService;
     }
 
     [HttpGet]
     public async Task<ActionResult<SettingsResponse>> Get(CancellationToken cancellationToken)
     {
-        return await _appSettingsService.GetSettingsAsync(cancellationToken);
+        var settings = await _appSettingsService.GetSettingsAsync(cancellationToken);
+        // Пути дисков на хосте нужны только админу на странице настроек.
+        if (!User.IsInRole(AppRoles.Administrator))
+        {
+            settings.AttachmentsHostPath = string.Empty;
+            settings.AttachmentsLegacyHostPath = null;
+            settings.AttachmentsLegacyActive = false;
+        }
+
+        return settings;
     }
 
     /// <summary>
@@ -88,6 +101,29 @@ public sealed class SettingsController : ControllerBase
             return await _appSettingsService.UpdateSettingsAsync(
                 new UpdateSettingsRequest { TimeZoneId = request.TimeZoneId },
                 cancellationToken);
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(ApiErrors.FromArgumentException(ex));
+        }
+    }
+
+    [HttpGet("smtp")]
+    [Authorize(Policy = AuthorizationPolicies.ManageUsers)]
+    public async Task<ActionResult<SmtpSettingsResponse>> GetSmtp(CancellationToken cancellationToken)
+    {
+        return await _smtpSettingsService.GetPublicAsync(cancellationToken);
+    }
+
+    [HttpPut("smtp")]
+    [Authorize(Policy = AuthorizationPolicies.ManageUsers)]
+    public async Task<ActionResult<SmtpSettingsResponse>> UpdateSmtp(
+        [FromBody] UpdateSmtpSettingsRequest request,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await _smtpSettingsService.UpdateAsync(request, cancellationToken);
         }
         catch (ArgumentException ex)
         {

@@ -1,0 +1,31 @@
+@{
+    var theme = Context.Request.Cookies[Crown.Web.Pages.SettingsModel.ThemeCookieName];
+    if (string.IsNullOrWhiteSpace(theme))
+    {
+        theme = "light";
+    }
+}
+<!DOCTYPE html>
+<html lang="ru" data-theme="@theme">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>@(ViewData["Title"] is string t ? t + " — ПБиОТ" : "Тестирование ПБиОТ")</title>
+    <link rel="icon" type="image/png" href="~/favicon.png" />
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="~/css/app.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/shell.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/crown.css" asp-append-version="true" />
+</head>
+<body class="pbiot-body">
+<div class="pbiot-shell">
+    <header class="pbiot-header">
+        <img class="pbiot-logo" src="/brand-logo" alt="Логотип"
+             onerror="this.onerror=null;this.src='@Url.Content("~/images/fulllogo.png")';" />
+    </header>
+    <main class="pbiot-main">
+        @RenderBody()
+    </main>
+</div>
+</body>
+</html>

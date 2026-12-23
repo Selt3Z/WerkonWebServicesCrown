@@ -1,11 +1,13 @@
 using System.Security.Claims;
 using Crown.Contracts.Transport;
 using Crown.Domain.Entities;
+using Crown.Infrastructure.Authorization;
 using Crown.Infrastructure.Identity;
 using Crown.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.EntityFrameworkCore;
 
 namespace Crown.Features.Transport;
@@ -13,7 +15,7 @@ namespace Crown.Features.Transport;
 [ApiController]
 [Route("api/transport")]
 [Authorize(Policy = AuthorizationPolicies.BusinessData)]
-public sealed class TransportController : ControllerBase
+public sealed class TransportController : ControllerBase, IAsyncActionFilter
 {
     private static readonly VehicleTripStatus[] OpenStatuses =
     [
@@ -28,6 +30,20 @@ public sealed class TransportController : ControllerBase
     {
         _db = db;
         _users = users;
+    }
+
+    [NonAction]
+    public async Task OnActionExecutionAsync(
+        Microsoft.AspNetCore.Mvc.Filters.ActionExecutingContext context,
+        Microsoft.AspNetCore.Mvc.Filters.ActionExecutionDelegate next)
+    {
+        if (!await UserPermission.CanViewTransportAsync(User, _users))
+        {
+            context.Result = Forbid();
+            return;
+        }
+
+        await next();
     }
 
     [HttpGet("board")]

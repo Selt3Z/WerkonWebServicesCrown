@@ -1013,6 +1013,12 @@ namespace Crown.Api.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("ExecutorUserId")
                         .HasColumnType("uuid");
 
+                    b.Property<DateTimeOffset?>("IgnoreAckMailSentAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("IgnoreWorkMailSentAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("InitiatorName")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -1097,6 +1103,10 @@ namespace Crown.Api.Infrastructure.Persistence.Migrations
                     b.HasIndex("EquipmentAssetId");
 
                     b.HasIndex("ExecutorUserId");
+
+                    b.HasIndex("IgnoreAckMailSentAt");
+
+                    b.HasIndex("IgnoreWorkMailSentAt");
 
                     b.HasIndex("InitiatorUserId");
 
@@ -1827,6 +1837,9 @@ namespace Crown.Api.Infrastructure.Persistence.Migrations
                     b.Property<bool>("EmailConfirmed")
                         .HasColumnType("boolean");
 
+                    b.Property<Guid?>("IgnoreNotifyUserId")
+                        .HasColumnType("uuid");
+
                     b.Property<bool>("IsActive")
                         .HasColumnType("boolean");
 
@@ -1867,6 +1880,8 @@ namespace Crown.Api.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(256)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("IgnoreNotifyUserId");
 
                     b.HasIndex("NormalizedEmail")
                         .HasDatabaseName("EmailIndex");
@@ -2352,6 +2367,14 @@ namespace Crown.Api.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("WarehousePart");
+                });
+
+            modelBuilder.Entity("Crown.Infrastructure.Identity.ApplicationUser", b =>
+                {
+                    b.HasOne("Crown.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("IgnoreNotifyUserId")
+                        .OnDelete(DeleteBehavior.SetNull);
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<System.Guid>", b =>

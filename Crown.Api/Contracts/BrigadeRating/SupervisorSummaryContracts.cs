@@ -104,6 +104,7 @@ public sealed class SupervisorSummaryImportCommitRequest
     public int? StartedAtColumn { get; set; }
     public int? EndedAtColumn { get; set; }
     public int? SupervisorColumn { get; set; }
+    /// <summary>Необязателен: пустая ячейка / несмапленный столбец — визит без нарушений.</summary>
     public int? ViolationTypeColumn { get; set; }
     public int? DescriptionColumn { get; set; }
     public int? MeasuresTakenColumn { get; set; }

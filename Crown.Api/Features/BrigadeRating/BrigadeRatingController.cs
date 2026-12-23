@@ -71,7 +71,7 @@ public sealed class BrigadeRatingController(
         return Ok(items);
     }
 
-    /// <summary>Активные Department + Customer — для селекта «Кто остановил».</summary>
+    /// <summary>Активные Department + Customer — «Кто остановил» и подразделение проверяющего.</summary>
     [HttpGet("stopper-orgs")]
     public async Task<ActionResult<List<RequestAssigneeResponse>>> ListStopperOrgs(
         CancellationToken cancellationToken = default)
@@ -181,8 +181,8 @@ public sealed class BrigadeRatingController(
             Id = Guid.NewGuid(),
             UserName = login,
             DisplayName = displayName,
-            Email = $"{login}@local",
-            EmailConfirmed = true,
+            Email = null,
+            EmailConfirmed = false,
             IsActive = true
         };
 
@@ -1472,6 +1472,9 @@ public sealed class BrigadeRatingController(
             .Union(svByBrigade.Keys)
             .ToList();
 
+        // Мастер в рейтинге — из персонала бригады (сводка СВ и пустые проверки не несут ФИО).
+        var personnelByBrigade = await LoadBrigadePersonnelAsync(allBrigadeIds, cancellationToken);
+
         var ranking = allBrigadeIds
             .Select(id =>
             {
@@ -1499,9 +1502,10 @@ public sealed class BrigadeRatingController(
                 var uppCount = insps.Count(x => x.IsUpp);
                 // Проверки: виды кроме ППК, плюс записи сводки СВ.
                 var inspectionCount = insps.Count(x => x.Kind != BrigadeInspectionKind.Ppk) + svs.Count;
-                var master = stops.FirstOrDefault()?.MasterName
-                    ?? insps.FirstOrDefault()?.MasterName
-                    ?? string.Empty;
+                personnelByBrigade.TryGetValue(id, out var brigadePeople);
+                var master = BrigadeMasterLookup.Resolve(
+                    brigadePeople,
+                    SnapshotMasterNames(stops, insps));
                 var snapshotName = stops.FirstOrDefault()?.BrigadeName
                     ?? svs.FirstOrDefault()?.BrigadeName
                     ?? string.Empty;
@@ -1604,6 +1608,8 @@ public sealed class BrigadeRatingController(
             InspectionCount = inspections.Count(x => x.Kind != BrigadeInspectionKind.Ppk) + svVisits.Count,
             PpkCount = inspections.Count(x => x.Kind == BrigadeInspectionKind.Ppk),
             UppCount = inspections.Count(x => x.IsUpp),
+            PdkCount = inspections.Count(x => x.Kind == BrigadeInspectionKind.Pdk),
+            OknCount = inspections.Count(x => x.Kind == BrigadeInspectionKind.Okn),
             PeriodComparison = new BrigadeRatingPeriodComparisonResponse
             {
                 PreviousPeriodStart = prevStart,
@@ -1621,7 +1627,7 @@ public sealed class BrigadeRatingController(
                 PreviousClaimResolutionRatePercent = Percent(prevResolvedClaims, prevClaimCount),
                 PreviousInspectionCount = prevInspections.Count
             },
-            DailyTrend = BuildDailyTrend(periodKey, start, end, rows),
+            DailyTrend = BuildDailyTrend(periodKey, start, end, rows, inspections, svVisits),
             TopStoppers = topStoppers,
             BrigadeRanking = ranking,
             TopClaims = topClaims,
@@ -2318,6 +2324,44 @@ public sealed class BrigadeRatingController(
 
     private sealed record PersonnelLive(string FullName, string? Position);
 
+    /// <summary>Персонал бригад рейтинга (OwnerUserId = пользователь бригады); неактивных отсекает Resolve.</summary>
+    private async Task<Dictionary<Guid, List<BrigadeMasterLookup.Person>>> LoadBrigadePersonnelAsync(
+        IReadOnlyCollection<Guid> brigadeUserIds,
+        CancellationToken cancellationToken)
+    {
+        if (brigadeUserIds.Count == 0)
+        {
+            return new Dictionary<Guid, List<BrigadeMasterLookup.Person>>();
+        }
+
+        var rows = await db.PersonnelPeople.AsNoTracking()
+            .Where(x => brigadeUserIds.Contains(x.OwnerUserId))
+            .Select(x => new { x.OwnerUserId, x.FullName, x.Position, x.IsActive })
+            .ToListAsync(cancellationToken);
+
+        return rows
+            .GroupBy(x => x.OwnerUserId)
+            .ToDictionary(
+                g => g.Key,
+                g => g.Select(x => new BrigadeMasterLookup.Person(x.FullName, x.Position, x.IsActive)).ToList());
+    }
+
+    /// <summary>Снимки ФИО: сначала свежие остановки, затем проверки. Пустые пропускает Resolve.</summary>
+    private static IEnumerable<string?> SnapshotMasterNames(
+        List<BrigadeStoppage> stops,
+        List<BrigadeInspection> insps)
+    {
+        foreach (var stop in stops.OrderByDescending(x => x.ReportDate).ThenByDescending(x => x.StoppedAt))
+        {
+            yield return stop.MasterName;
+        }
+
+        foreach (var insp in insps.OrderByDescending(x => x.ReportDate).ThenByDescending(x => x.SequenceNo))
+        {
+            yield return insp.MasterName;
+        }
+    }
+
     /// <summary>Живые ФИО/должности по PersonId; нет в справочнике → оставляем снимок.</summary>
     private async Task<Dictionary<Guid, PersonnelLive>> LoadPersonnelLiveAsync(
         IEnumerable<Guid?> personIds,
@@ -2514,11 +2558,18 @@ public sealed class BrigadeRatingController(
         string period,
         DateOnly start,
         DateOnly end,
-        List<BrigadeStoppage> rows)
+        List<BrigadeStoppage> rows,
+        List<BrigadeInspection> inspections,
+        List<SupervisorVisit> svVisits)
     {
         if (period == "year")
         {
             var byMonth = rows.GroupBy(x => new DateOnly(x.ReportDate.Year, x.ReportDate.Month, 1))
+                .ToDictionary(g => g.Key, g => g.ToList());
+            // Проверки — ReportDate, сводка СВ — VisitDate; в годовом ряду те же месячные бакеты.
+            var inspByMonth = inspections.GroupBy(x => new DateOnly(x.ReportDate.Year, x.ReportDate.Month, 1))
+                .ToDictionary(g => g.Key, g => g.ToList());
+            var svByMonth = svVisits.GroupBy(x => new DateOnly(x.VisitDate.Year, x.VisitDate.Month, 1))
                 .ToDictionary(g => g.Key, g => g.ToList());
             var points = new List<BrigadeDailyTrendPointResponse>();
             for (var m = 1; m <= 12; m++)
@@ -2531,41 +2582,59 @@ public sealed class BrigadeRatingController(
 
                 byMonth.TryGetValue(monthStart, out var bucket);
                 bucket ??= [];
-                var remarks = bucket.SelectMany(x => x.Remarks).ToList();
-                points.Add(new BrigadeDailyTrendPointResponse
-                {
-                    Date = monthStart,
-                    Label = monthStart.ToString("MM"),
-                    StoppageCount = bucket.Count,
-                    Hours = bucket.Sum(x => x.Hours),
-                    RemarkCount = remarks.Count,
-                    UnresolvedRemarkCount = remarks.Count(r => !r.IsResolved)
-                });
+                inspByMonth.TryGetValue(monthStart, out var inspBucket);
+                inspBucket ??= [];
+                svByMonth.TryGetValue(monthStart, out var svBucket);
+                svBucket ??= [];
+                points.Add(TrendPoint(monthStart, monthStart.ToString("MM"), bucket, inspBucket, svBucket));
             }
 
             return points;
         }
 
         var byDay = rows.GroupBy(x => x.ReportDate).ToDictionary(g => g.Key, g => g.ToList());
+        var inspByDay = inspections.GroupBy(x => x.ReportDate).ToDictionary(g => g.Key, g => g.ToList());
+        var svByDay = svVisits.GroupBy(x => x.VisitDate).ToDictionary(g => g.Key, g => g.ToList());
         var daily = new List<BrigadeDailyTrendPointResponse>();
         for (var day = start; day <= end; day = day.AddDays(1))
         {
             byDay.TryGetValue(day, out var bucket);
             bucket ??= [];
-            var remarks = bucket.SelectMany(x => x.Remarks).ToList();
+            inspByDay.TryGetValue(day, out var inspBucket);
+            inspBucket ??= [];
+            svByDay.TryGetValue(day, out var svBucket);
+            svBucket ??= [];
             var dense = period is "month" || (end.DayNumber - start.DayNumber) > 14;
-            daily.Add(new BrigadeDailyTrendPointResponse
-            {
-                Date = day,
-                Label = dense ? day.Day.ToString() : day.ToString("dd.MM"),
-                StoppageCount = bucket.Count,
-                Hours = bucket.Sum(x => x.Hours),
-                RemarkCount = remarks.Count,
-                UnresolvedRemarkCount = remarks.Count(r => !r.IsResolved)
-            });
+            daily.Add(TrendPoint(day, dense ? day.Day.ToString() : day.ToString("dd.MM"), bucket, inspBucket, svBucket));
         }
 
         return daily;
+    }
+
+    /// <summary>
+    /// Точка ряда: остановки/часы только из остановок; ClaimCount — все источники нарушений в бакете.
+    /// </summary>
+    private static BrigadeDailyTrendPointResponse TrendPoint(
+        DateOnly date,
+        string label,
+        List<BrigadeStoppage> stops,
+        List<BrigadeInspection> inspections,
+        List<SupervisorVisit> svVisits)
+    {
+        var remarks = stops.SelectMany(x => x.Remarks).ToList();
+        var claimCount = remarks.Count
+            + inspections.Sum(x => x.Remarks.Count)
+            + svVisits.Sum(x => x.Violations.Count);
+        return new BrigadeDailyTrendPointResponse
+        {
+            Date = date,
+            Label = label,
+            StoppageCount = stops.Count,
+            Hours = stops.Sum(x => x.Hours),
+            RemarkCount = remarks.Count,
+            UnresolvedRemarkCount = remarks.Count(r => !r.IsResolved),
+            ClaimCount = claimCount
+        };
     }
 
     private static void WriteCatalogSheet(

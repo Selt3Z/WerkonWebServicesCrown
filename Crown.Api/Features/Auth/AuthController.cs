@@ -110,7 +110,7 @@ public sealed class AuthController : ControllerBase
     {
         var user = await _userManager.GetUserAsync(User);
 
-        if (user is null)
+        if (user is null || !user.IsActive)
         {
             return Unauthorized();
         }

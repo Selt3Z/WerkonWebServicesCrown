@@ -124,7 +124,7 @@ public sealed class PersonnelController : ControllerBase
         return Ok(page);
     }
 
-    /// <summary>Владельцы персонала: подразделения + бригады (имя с номером).</summary>
+    /// <summary>Владельцы персонала: подразделения, заказчики и бригады (имя с номером).</summary>
     [HttpGet("owners")]
     public async Task<ActionResult<List<PersonnelOwnerOptionResponse>>> ListOwners()
     {
@@ -134,8 +134,10 @@ public sealed class PersonnelController : ControllerBase
         }
 
         var departments = await _users.GetUsersInRoleAsync(AppRoles.Department);
+        var customers = await _users.GetUsersInRoleAsync(AppRoles.Customer);
         var brigades = await _users.GetUsersInRoleAsync(AppRoles.Brigade);
         var items = departments
+            .Concat(customers)
             .Concat(brigades)
             .Where(x => x.IsActive)
             .GroupBy(x => x.Id)
@@ -161,6 +163,12 @@ public sealed class PersonnelController : ControllerBase
         var entity = await _db.PersonnelPeople.AsNoTracking()
             .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
         if (entity is null)
+        {
+            return NotFound();
+        }
+
+        var canManageAll = await CanManageAllPersonnelAsync();
+        if (!CanWriteOwner(entity.OwnerUserId, canManageAll))
         {
             return NotFound();
         }

@@ -16,6 +16,12 @@ public static class AppRoles
     /// <summary>Бригада: фигурант рейтинга бригад (номер и цех хранятся в ApplicationUser).</summary>
     public const string Brigade = "Brigade";
 
+    /// <summary>
+    /// Служебная роль очного теста ПБиОТ. Не входит в All/BusinessUsers:
+    /// в списках пользователей и матрице прав её нет.
+    /// </summary>
+    public const string Candidate = "Candidate";
+
     /// <summary>Старое имя роли — только для миграций/совместимости чтения.</summary>
     public const string InitiatorLegacy = "Initiator";
 

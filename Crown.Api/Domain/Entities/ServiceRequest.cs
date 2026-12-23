@@ -46,6 +46,12 @@ public sealed class ServiceRequest
     public DateTimeOffset? ReactionAt { get; set; }
     public DateTimeOffset? CompletedAt { get; set; }
 
+    /// <summary>Когда ушло письмо «заявка без внимания» (красный светофор). Один раз на заявку.</summary>
+    public DateTimeOffset? IgnoreAckMailSentAt { get; set; }
+
+    /// <summary>Когда ушло письмо «заявка не взята в работу» (зелёный, но статус Submitted).</summary>
+    public DateTimeOffset? IgnoreWorkMailSentAt { get; set; }
+
     /// <summary>Жалоба инициатора (возврат / отклонение / выполнено).</summary>
     public string? ComplaintText { get; set; }
     public DateTimeOffset? ComplaintAt { get; set; }

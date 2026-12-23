@@ -161,7 +161,15 @@ public sealed class AttachmentStorageService(IOptions<AttachmentStorageOptions> 
         }
 
         value = value.Replace(' ', '_');
-        return string.IsNullOrWhiteSpace(value) ? "unknown" : value;
+        // «.» / «..» после Path.Combine уводят из каталога inbox.
+        if (string.IsNullOrWhiteSpace(value)
+            || value is "." or ".."
+            || value.Contains("..", StringComparison.Ordinal))
+        {
+            return "unknown";
+        }
+
+        return value;
     }
 
     public static string SanitizeFileNamePublic(string fileName) => SanitizeFileName(fileName);
@@ -213,7 +221,11 @@ public sealed class AttachmentStorageService(IOptions<AttachmentStorageOptions> 
     {
         var rootFull = Path.GetFullPath(root);
         var full = Path.GetFullPath(Path.Combine(rootFull, relativePath));
-        if (!full.StartsWith(rootFull, StringComparison.OrdinalIgnoreCase))
+        // Префикс без разделителя: /data/attachments совпал бы с /data/attachments-legacy.
+        var prefix = rootFull.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+            + Path.DirectorySeparatorChar;
+        if (!full.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(full, rootFull, StringComparison.OrdinalIgnoreCase))
         {
             throw new InvalidOperationException("Некорректный путь вложения.");
         }

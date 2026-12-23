@@ -23,7 +23,7 @@ public sealed class DocumentationPreviewModel(CrownApiClient api) : PageModel
 
     public string InlineUrl => $"/documentation/preview?handler=Download&fileId={FileId}&inline=true";
 
-    public string BackUrl => string.IsNullOrWhiteSpace(Back) ? "/documentation" : Back;
+    public string BackUrl => LocalUrl.IsLocal(Back) ? Back! : "/documentation";
 
     public async Task<IActionResult> OnGetAsync()
     {

@@ -38,4 +38,26 @@ public static class AppSettingKeys
     /// <summary>Вечернее окно подачи плановых заявок бригадой (TimeOnly HH:mm).</summary>
     public const string BrigadeEveningWindowStart = "BrigadeEveningWindowStart";
     public const string BrigadeEveningWindowEnd = "BrigadeEveningWindowEnd";
+
+    /// <summary>Через сколько минут после подачи/ознакомления проверять заявку без внимания.</summary>
+    public const string RequestIgnoreCheckMinutes = "RequestIgnoreCheckMinutes";
+
+    /// <summary>Как часто фоновая проверка заявок без внимания запускается, минут.</summary>
+    public const string RequestIgnoreCheckIntervalMinutes = "RequestIgnoreCheckIntervalMinutes";
+
+    /// <summary>Устаревший ключ: значение хранилось в часах. Читаем только для конвертации в минуты.</summary>
+    public const string RequestIgnoreCheckHours = "RequestIgnoreCheckHours";
+
+    public const string SmtpHost = "SmtpHost";
+    public const string SmtpPort = "SmtpPort";
+    public const string SmtpUseSsl = "SmtpUseSsl";
+    public const string SmtpUser = "SmtpUser";
+    public const string SmtpFrom = "SmtpFrom";
+    /// <summary>Пароль SMTP: в БД ciphertext DataProtection, в ответе API не отдаём. Пишется ещё в .env.</summary>
+    public const string SmtpPassword = "SmtpPassword";
+
+    /// <summary>true — администратор задал пароль учётки test для очного теста ПБиОТ.</summary>
+    public const string PbiotPasswordSet = "PbiotPasswordSet";
+
+    public const string PbiotDurationMinutes = "PbiotDurationMinutes";
 }

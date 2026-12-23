@@ -30,4 +30,8 @@ public sealed class UpdateSettingsRequest
     public string? BrigadeMorningWindowEnd { get; set; }
     public string? BrigadeEveningWindowStart { get; set; }
     public string? BrigadeEveningWindowEnd { get; set; }
+
+    public int? RequestIgnoreCheckMinutes { get; set; }
+
+    public int? RequestIgnoreCheckIntervalMinutes { get; set; }
 }

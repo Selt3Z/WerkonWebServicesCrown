@@ -21,6 +21,9 @@ public static class ApiErrorCodes
     public const string BrigadeWorkshopRequired = "brigade_workshop_required";
     public const string BrigadeNumberTooLong = "brigade_number_too_long";
     public const string BrigadeWorkshopTooLong = "brigade_workshop_too_long";
+    public const string EmailInvalid = "email_invalid";
+    public const string IgnoreNotifyInvalid = "ignore_notify_invalid";
+    public const string IgnoreNotifySelf = "ignore_notify_self";
 
     public const string PasswordTooShort = "password_too_short";
     public const string PasswordRequiresDigit = "password_requires_digit";
@@ -73,6 +76,8 @@ public static class ApiErrorCodes
     public const string WarehousePartNotArchived = "warehouse_part_not_archived";
     public const string InternalServerError = "internal_server_error";
     public const string InvalidTimeZone = "invalid_time_zone";
+    public const string InvalidIgnoreCheckMinutes = "invalid_ignore_check_minutes";
+    public const string InvalidIgnoreCheckIntervalMinutes = "invalid_ignore_check_interval_minutes";
     public const string UnsupportedLogoContentType = "unsupported_logo_content_type";
     public const string LogoDataRequired = "logo_data_required";
     public const string InvalidLogoData = "invalid_logo_data";
@@ -94,4 +99,18 @@ public static class ApiErrorCodes
 
     public const string SupportWebhookFailed = "support_webhook_failed";
     public const string LogServiceInvalid = "log_service_invalid";
+
+    public const string PbiotPasswordRequired = "pbiot_password_required";
+    public const string PbiotPasswordMismatch = "pbiot_password_mismatch";
+    public const string PbiotNotStarted = "pbiot_not_started";
+    public const string PbiotDurationInvalid = "pbiot_duration_invalid";
+    public const string PbiotCandidateInvalid = "pbiot_candidate_invalid";
+    public const string PbiotJournalPasswordInvalid = "pbiot_journal_password_invalid";
+    public const string PbiotAnswersRequired = "pbiot_answers_required";
+    public const string PbiotBankInvalid = "pbiot_bank_invalid";
+    public const string PbiotAccountProtected = "pbiot_account_protected";
+    public const string PbiotAttemptInProgress = "pbiot_attempt_in_progress";
+    public const string PbiotImportHasErrors = "pbiot_import_has_errors";
+    public const string PbiotImportInvalidJson = "pbiot_import_invalid_json";
+    public const string PbiotImportNeedsChoice = "pbiot_import_needs_choice";
 }

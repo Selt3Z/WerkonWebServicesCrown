@@ -7,11 +7,16 @@ public sealed class ApiExceptionMiddleware
 {
     private readonly RequestDelegate _next;
     private readonly ILogger<ApiExceptionMiddleware> _logger;
+    private readonly IHostEnvironment _environment;
 
-    public ApiExceptionMiddleware(RequestDelegate next, ILogger<ApiExceptionMiddleware> logger)
+    public ApiExceptionMiddleware(
+        RequestDelegate next,
+        ILogger<ApiExceptionMiddleware> logger,
+        IHostEnvironment environment)
     {
         _next = next;
         _logger = logger;
+        _environment = environment;
     }
 
     public async Task InvokeAsync(HttpContext context)
@@ -47,7 +52,12 @@ public sealed class ApiExceptionMiddleware
             _logger.LogError(ex, "Unhandled API exception for {Method} {Path}", context.Request.Method, context.Request.Path);
             context.Response.StatusCode = StatusCodes.Status500InternalServerError;
             var body = ApiErrors.FromCode(ApiErrorCodes.InternalServerError);
-            body.Details = Describe(ex, context);
+            // В проде наружу только код: стек/SQLSTATE остаются в логе.
+            if (_environment.IsDevelopment())
+            {
+                body.Details = Describe(ex, context);
+            }
+
             await context.Response.WriteAsJsonAsync(body);
         }
     }

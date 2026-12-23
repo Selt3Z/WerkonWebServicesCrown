@@ -47,6 +47,8 @@ public sealed class UsersController : ControllerBase
         var (normalizedSkip, normalizedTake) = QueryPagingExtensions.NormalizePaging(skip, take);
 
         var query = _userManager.Users.AsQueryable();
+        // Служебный test для ПБиОТ в списках не показываем.
+        query = query.Where(u => u.UserName != Crown.Infrastructure.Pbiot.PbiotAccount.UserName);
         var roleName = (role ?? string.Empty).Trim();
         if (roleName.Length > 0 && AppRoles.All.Contains(roleName))
         {
@@ -117,6 +119,34 @@ public sealed class UsersController : ControllerBase
         });
     }
 
+    /// <summary>Активные подразделения для выбора получателя оповещения.</summary>
+    [HttpGet("departments")]
+    [Authorize(Policy = AuthorizationPolicies.ManageUsers)]
+    public async Task<ActionResult<List<DepartmentOptionResponse>>> GetDepartments(
+        CancellationToken cancellationToken)
+    {
+        var ids = await (
+                from ur in _db.UserRoles
+                join r in _db.Roles on ur.RoleId equals r.Id
+                where r.Name == AppRoles.Department
+                select ur.UserId)
+            .ToListAsync(cancellationToken);
+
+        var items = await _userManager.Users
+            .AsNoTracking()
+            .Where(u => ids.Contains(u.Id) && u.IsActive)
+            .OrderBy(u => u.DisplayName)
+            .ThenBy(u => u.UserName)
+            .Select(u => new DepartmentOptionResponse
+            {
+                Id = u.Id,
+                DisplayName = u.DisplayName
+            })
+            .ToListAsync(cancellationToken);
+
+        return Ok(items);
+    }
+
     [HttpGet("{id:guid}")]
     public async Task<ActionResult<UserListItemResponse>> GetById(
         Guid id,
@@ -125,7 +155,7 @@ public sealed class UsersController : ControllerBase
         var user = await _userManager.Users
             .SingleOrDefaultAsync(x => x.Id == id, cancellationToken);
 
-        if (user is null)
+        if (user is null || Crown.Infrastructure.Pbiot.PbiotAccountService.IsPbiotUser(user))
         {
             return NotFound();
         }
@@ -158,16 +188,29 @@ public sealed class UsersController : ControllerBase
 
         var role = request.Role.Trim();
         var userName = LoginNormalizer.Normalize(request.UserName);
+        var userId = Guid.NewGuid();
+        var notifyError = await ValidateIgnoreNotifyAsync(
+            request,
+            role,
+            userId,
+            cancellationToken);
+        if (notifyError is not null)
+        {
+            return BadRequest(ApiErrors.FromCode(notifyError));
+        }
+
+        var email = UserEmail.Normalize(request.Email);
         var user = new ApplicationUser
         {
-            Id = Guid.NewGuid(),
+            Id = userId,
             UserName = userName,
             DisplayName = request.DisplayName.Trim(),
             // Номер/цех — только у роли Brigade.
             BrigadeNumber = IsBrigadeRole(role) ? NormalizeBrigadeField(request.BrigadeNumber) : null,
             BrigadeWorkshop = IsBrigadeRole(role) ? NormalizeBrigadeField(request.BrigadeWorkshop) : null,
-            Email = $"{userName}@local",
-            EmailConfirmed = true,
+            Email = email,
+            EmailConfirmed = email is not null,
+            IgnoreNotifyUserId = IsDepartmentRole(role) ? request.IgnoreNotifyUserId : null,
             IsActive = request.IsActive
         };
 
@@ -192,7 +235,7 @@ public sealed class UsersController : ControllerBase
         var user = await _userManager.Users
             .SingleOrDefaultAsync(x => x.Id == id, cancellationToken);
 
-        if (user is null)
+        if (user is null || Crown.Infrastructure.Pbiot.PbiotAccountService.IsPbiotUser(user))
         {
             return NotFound();
         }
@@ -238,6 +281,16 @@ public sealed class UsersController : ControllerBase
         }
 
         var newRole = request.Role.Trim();
+        var notifyError = await ValidateIgnoreNotifyAsync(
+            request,
+            newRole,
+            user.Id,
+            cancellationToken);
+        if (notifyError is not null)
+        {
+            return BadRequest(ApiErrors.FromCode(notifyError));
+        }
+
         var roleChanged = !string.Equals(currentRole, newRole, StringComparison.Ordinal);
 
         // Смена роли разрешена только внутри тройки Department/Customer/Brigade (и с обеих сторон).
@@ -259,7 +312,11 @@ public sealed class UsersController : ControllerBase
         // При уходе с Brigade номер/цех очищаются; при входе берутся из запроса.
         user.BrigadeNumber = IsBrigadeRole(newRole) ? NormalizeBrigadeField(request.BrigadeNumber) : null;
         user.BrigadeWorkshop = IsBrigadeRole(newRole) ? NormalizeBrigadeField(request.BrigadeWorkshop) : null;
+        // Получатель оповещения — только у подразделения.
+        user.IgnoreNotifyUserId = IsDepartmentRole(newRole) ? request.IgnoreNotifyUserId : null;
+        ApplyEmail(user, request.Email);
         // Seed admin нельзя деактивировать из UI/API — иначе потеряем вход в систему.
+        var wasActive = user.IsActive;
         user.IsActive = isProtectedAdmin || request.IsActive;
 
         var newUserName = LoginNormalizer.Normalize(request.UserName);
@@ -272,8 +329,6 @@ public sealed class UsersController : ControllerBase
             {
                 return BadRequest(ApiErrors.FromIdentityErrors(setUserNameResult.Errors));
             }
-
-            await _userManager.SetEmailAsync(user, $"{newUserName}@local");
         }
 
         if (!string.IsNullOrWhiteSpace(request.Password))
@@ -314,6 +369,12 @@ public sealed class UsersController : ControllerBase
             }
         }
 
+        // Смена роли/деактивация — сбросить stamp, cookie перестанет проходить validation.
+        if (roleChanged || wasActive != user.IsActive)
+        {
+            await _userManager.UpdateSecurityStampAsync(user);
+        }
+
         return Ok(await MapListItemAsync(user));
     }
 
@@ -324,7 +385,7 @@ public sealed class UsersController : ControllerBase
         var user = await _userManager.Users
             .SingleOrDefaultAsync(x => x.Id == id, cancellationToken);
 
-        if (user is null)
+        if (user is null || Crown.Infrastructure.Pbiot.PbiotAccountService.IsPbiotUser(user))
         {
             return NotFound();
         }
@@ -405,6 +466,13 @@ public sealed class UsersController : ControllerBase
         }
 
         user.DisplayName = request.DisplayName.Trim();
+        var emailError = ValidateEmail(request.Email);
+        if (emailError is not null)
+        {
+            return BadRequest(ApiErrors.FromCode(emailError));
+        }
+
+        ApplyEmail(user, request.Email);
 
         if (!string.IsNullOrWhiteSpace(request.Password))
         {
@@ -479,6 +547,14 @@ public sealed class UsersController : ControllerBase
             return ApiErrorCodes.UserNameRequired;
         }
 
+        if (string.Equals(
+                LoginNormalizer.Normalize(request.UserName),
+                Crown.Infrastructure.Pbiot.PbiotAccount.UserName,
+                StringComparison.OrdinalIgnoreCase))
+        {
+            return ApiErrorCodes.PbiotAccountProtected;
+        }
+
         if (string.IsNullOrWhiteSpace(request.DisplayName))
         {
             return ApiErrorCodes.DisplayNameRequired;
@@ -497,6 +573,12 @@ public sealed class UsersController : ControllerBase
         if (!await _roleManager.RoleExistsAsync(request.Role))
         {
             return ApiErrorCodes.RoleNotFound;
+        }
+
+        var emailError = ValidateEmail(request.Email);
+        if (emailError is not null)
+        {
+            return emailError;
         }
 
         // Для роли Brigade номер и цех обязательны (и ограничены длиной колонок).
@@ -553,12 +635,67 @@ public sealed class UsersController : ControllerBase
             BrigadeWorkshop = user.BrigadeWorkshop,
             Role = role,
             IsActive = user.IsActive,
+            Email = UserEmail.ForResponse(user.Email),
+            IgnoreNotifyUserId = IsDepartmentRole(role) ? user.IgnoreNotifyUserId : null,
             LastActivityAtUtc = user.LastActivityAtUtc
         };
     }
 
     private static bool IsBrigadeRole(string? role) =>
         string.Equals(role, AppRoles.Brigade, StringComparison.Ordinal);
+
+    private static bool IsDepartmentRole(string? role) =>
+        string.Equals(role, AppRoles.Department, StringComparison.Ordinal);
+
+    private static string? ValidateEmail(string? email)
+    {
+        var normalized = UserEmail.Normalize(email);
+        if (normalized is null)
+        {
+            return null;
+        }
+
+        return UserEmail.IsValid(normalized) ? null : ApiErrorCodes.EmailInvalid;
+    }
+
+    private static void ApplyEmail(ApplicationUser user, string? email)
+    {
+        var normalized = UserEmail.Normalize(email);
+        user.Email = normalized;
+        user.NormalizedEmail = normalized is null
+            ? null
+            : normalized.ToUpperInvariant();
+        user.EmailConfirmed = normalized is not null;
+    }
+
+    /// <summary>Получатель — другое активное подразделение, не само это.</summary>
+    private async Task<string?> ValidateIgnoreNotifyAsync(
+        SaveUserRequest request,
+        string role,
+        Guid userId,
+        CancellationToken cancellationToken)
+    {
+        if (!IsDepartmentRole(role) || request.IgnoreNotifyUserId is null)
+        {
+            return null;
+        }
+
+        if (request.IgnoreNotifyUserId == userId)
+        {
+            return ApiErrorCodes.IgnoreNotifySelf;
+        }
+
+        var target = await _userManager.Users
+            .AsNoTracking()
+            .SingleOrDefaultAsync(x => x.Id == request.IgnoreNotifyUserId, cancellationToken);
+        if (target is null || !target.IsActive)
+        {
+            return ApiErrorCodes.IgnoreNotifyInvalid;
+        }
+
+        var roles = await _userManager.GetRolesAsync(target);
+        return roles.Contains(AppRoles.Department) ? null : ApiErrorCodes.IgnoreNotifyInvalid;
+    }
 
     private static string? NormalizeBrigadeField(string? value)
     {

@@ -98,7 +98,7 @@
     </div>
 
     <div class="mt-3 mb-2 d-flex align-items-center justify-content-between flex-wrap gap-2">
-        <span class="form-label mb-0">Нарушения</span>
+        <span class="form-label mb-0">Нарушения <span class="text-muted fw-normal text-lowercase">необязательно</span></span>
         <div class="d-flex gap-2">
             <a class="btn btn-outline-secondary btn-sm" href="/brigade-rating/act-items">Справочник</a>
             <button type="button" class="btn btn-outline-secondary btn-sm" id="add-violation-row">+ нарушение</button>
@@ -250,17 +250,7 @@
         if (!btn) return;
         const row = btn.closest('.sv-violation-row');
         if (!row) return;
-        if (list.querySelectorAll('.sv-violation-row').length <= 1) {
-            row.querySelectorAll('input:not([type="hidden"]), select').forEach(el => {
-                if (el.tagName === 'SELECT') el.selectedIndex = 0;
-                else if (el.type !== 'number') el.value = '';
-                else el.value = '0';
-            });
-            row.querySelector('.catalog-picker-id')?.setAttribute('value', '');
-            row.querySelector('.catalog-picker-manual') && (row.querySelector('.catalog-picker-manual').value = 'true');
-            wireMeasures(row);
-            return;
-        }
+        // Можно убрать все строки — факт визита остаётся, запись «без нарушений».
         row.remove();
         reindex();
         renumberHeads();

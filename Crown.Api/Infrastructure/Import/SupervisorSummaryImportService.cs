@@ -12,6 +12,7 @@ namespace Crown.Infrastructure.Import;
 /// <summary>
 /// Импорт «Сводка супервайзера»: строки группируются в визит
 /// (скважина+бригада+дата+времена+супервайзер); «Вид нарушения» → find-or-create в пунктах акта.
+/// Нарушения необязательны: пустая ячейка / несмапленный столбец — визит без пунктов.
 /// </summary>
 public sealed class SupervisorSummaryImportService(
     AppDbContext db,
@@ -398,7 +399,9 @@ public sealed class SupervisorSummaryImportService(
                 draft.WorkDuringVisit ??= ReadOpt(sheet, row, workDuringCol, 2000);
             }
 
-            var violationType = SpreadsheetImportFileHelper.ReadCell(sheet, row, violationCol).Trim();
+            var violationType = violationCol is int violCol
+                ? SpreadsheetImportFileHelper.ReadCell(sheet, row, violCol).Trim()
+                : string.Empty;
             var description = descriptionCol is int dCol
                 ? NullIfEmpty(SpreadsheetImportFileHelper.ReadCell(sheet, row, dCol))
                 : null;
@@ -412,6 +415,7 @@ public sealed class SupervisorSummaryImportService(
                 ? NullIfEmpty(SpreadsheetImportFileHelper.ReadCell(sheet, row, nCol))
                 : null;
 
+            // Пустая ячейка / несмапленный столбец — визит без нарушений, dummy-строку не создаём.
             if (string.IsNullOrWhiteSpace(violationType)
                 && description is null
                 && measures is null
@@ -775,11 +779,18 @@ public sealed class SupervisorSummaryImportService(
         var wellCol = SpreadsheetImportFileHelper.RequireExcelColumn(request.WellNumberColumn, lastColumn);
         var brigadeCol = SpreadsheetImportFileHelper.RequireExcelColumn(request.BrigadeColumn, lastColumn);
         var dateCol = SpreadsheetImportFileHelper.RequireExcelColumn(request.VisitDateColumn, lastColumn);
-        var violationCol = SpreadsheetImportFileHelper.RequireExcelColumn(request.ViolationTypeColumn, lastColumn);
         var contractorCol = SpreadsheetImportFileHelper.RequireExcelColumn(request.ContractorColumn, lastColumn);
+        // Нарушения необязательны: столбец можно не мапить, пустая ячейка = визит без пунктов.
+        var violationCol = SpreadsheetImportFileHelper.ToExcelColumn(request.ViolationTypeColumn, lastColumn);
 
-        var required = new[] { wellCol, brigadeCol, dateCol, violationCol, contractorCol };
+        var required = new[] { wellCol, brigadeCol, dateCol, contractorCol };
         if (required.Distinct().Count() != required.Length)
+        {
+            throw new SpreadsheetImportException(ApiErrorCodes.SpreadsheetImportMappingRequired);
+        }
+
+        // Опциональный столбец нарушений не должен совпадать с обязательными.
+        if (violationCol is int vc && required.Contains(vc))
         {
             throw new SpreadsheetImportException(ApiErrorCodes.SpreadsheetImportMappingRequired);
         }
@@ -811,7 +822,7 @@ public sealed class SupervisorSummaryImportService(
         int WellCol,
         int BrigadeCol,
         int DateCol,
-        int ViolationCol,
+        int? ViolationCol,
         int ContractorCol,
         int? OilCol,
         int? WorkshopCol,

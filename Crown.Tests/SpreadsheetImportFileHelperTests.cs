@@ -73,4 +73,25 @@ public sealed class SpreadsheetImportFileHelperTests
             () => SpreadsheetImportFileHelper.RequireExcelColumn(null, 3));
         Assert.Equal(ApiErrorCodes.SpreadsheetImportMappingRequired, ex.Code);
     }
+
+    [Theory]
+    [InlineData("08:30", 8, 30)]
+    [InlineData("8.05", 8, 5)]
+    public void TryParseTimeOnly_AcceptsCommonFormats(string raw, int hour, int minute)
+    {
+        Assert.True(SpreadsheetImportFileHelper.TryParseTimeOnly(raw, out var time));
+        Assert.Equal(new TimeOnly(hour, minute), time!.Value);
+    }
+
+    [Fact]
+    public void ValidateFile_RejectsEmptyAndXls()
+    {
+        var empty = Assert.Throws<SpreadsheetImportException>(
+            () => SpreadsheetImportFileHelper.ValidateFile([], "a.xlsx"));
+        Assert.Equal(ApiErrorCodes.SpreadsheetImportInvalidFile, empty.Code);
+
+        var xls = Assert.Throws<SpreadsheetImportException>(
+            () => SpreadsheetImportFileHelper.ValidateFile([1, 2, 3], "old.xls"));
+        Assert.Equal(ApiErrorCodes.SpreadsheetImportXlsNotSupported, xls.Code);
+    }
 }

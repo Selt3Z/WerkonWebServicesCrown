@@ -59,5 +59,11 @@ public sealed class ApplicationUser : IdentityUser<Guid>
     /// <summary>Цех бригады (только роль Brigade; при уходе с роли очищается).</summary>
     public string? BrigadeWorkshop { get; set; }
 
+    /// <summary>
+    /// Другое подразделение, которому уходит письмо, если заявка этого исполнителя висит без внимания.
+    /// Только роль Department; при уходе с роли очищается.
+    /// </summary>
+    public Guid? IgnoreNotifyUserId { get; set; }
+
     public DateTime? LastActivityAtUtc { get; set; }
 }

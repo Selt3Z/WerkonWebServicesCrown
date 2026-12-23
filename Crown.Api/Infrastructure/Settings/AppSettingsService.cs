@@ -22,6 +22,10 @@ public sealed class AppSettingsService
     private const int MaxDocumentationTrashRetentionDays = 365;
     private const int MinAttachmentFileMb = AttachmentStorageOptions.MinConfigurableFileMb;
     private const int MaxAttachmentFileMbCap = AttachmentStorageOptions.MaxConfigurableFileMb;
+    private const int MinIgnoreCheckMinutes = AppSettingsDefaults.MinRequestIgnoreCheckMinutes;
+    private const int MaxIgnoreCheckMinutes = AppSettingsDefaults.MaxRequestIgnoreCheckMinutes;
+    private const int MinIgnoreCheckIntervalMinutes = AppSettingsDefaults.MinRequestIgnoreCheckIntervalMinutes;
+    private const int MaxIgnoreCheckIntervalMinutes = AppSettingsDefaults.MaxRequestIgnoreCheckIntervalMinutes;
 
     private static readonly HashSet<string> AllowedCurrencyCodes = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -107,7 +111,9 @@ public sealed class AppSettingsService
             BrigadeMorningWindowStart = FormatTime(windows.MorningStart),
             BrigadeMorningWindowEnd = FormatTime(windows.MorningEnd),
             BrigadeEveningWindowStart = FormatTime(windows.EveningStart),
-            BrigadeEveningWindowEnd = FormatTime(windows.EveningEnd)
+            BrigadeEveningWindowEnd = FormatTime(windows.EveningEnd),
+            RequestIgnoreCheckMinutes = await GetRequestIgnoreCheckMinutesAsync(cancellationToken),
+            RequestIgnoreCheckIntervalMinutes = await GetRequestIgnoreCheckIntervalMinutesAsync(cancellationToken)
         };
     }
 
@@ -189,7 +195,101 @@ public sealed class AppSettingsService
                 morningStart, morningEnd, eveningStart, eveningEnd, cancellationToken);
         }
 
+        if (request.RequestIgnoreCheckMinutes.HasValue)
+        {
+            await SetRequestIgnoreCheckMinutesAsync(request.RequestIgnoreCheckMinutes.Value, cancellationToken);
+        }
+
+        if (request.RequestIgnoreCheckIntervalMinutes.HasValue)
+        {
+            await SetRequestIgnoreCheckIntervalMinutesAsync(
+                request.RequestIgnoreCheckIntervalMinutes.Value,
+                cancellationToken);
+        }
+
         return await GetSettingsAsync(cancellationToken);
+    }
+
+    public async Task<int> GetRequestIgnoreCheckMinutesAsync(CancellationToken cancellationToken = default)
+    {
+        var storedMinutes = await GetSettingValueAsync(AppSettingKeys.RequestIgnoreCheckMinutes, cancellationToken);
+        if (storedMinutes is not null)
+        {
+            // Минуты уже канон: leftover-часы не должны снова умножаться на 60.
+            await DeleteSettingAsync(AppSettingKeys.RequestIgnoreCheckHours, cancellationToken);
+            return ParseBoundedInt(
+                storedMinutes,
+                AppSettingsDefaults.RequestIgnoreCheckMinutes,
+                MinIgnoreCheckMinutes,
+                MaxIgnoreCheckMinutes);
+        }
+
+        // Старые инсталлы хранили часы под ключом RequestIgnoreCheckHours. 2 нельзя читать как 2 минуты.
+        var storedHours = await GetSettingValueAsync(AppSettingKeys.RequestIgnoreCheckHours, cancellationToken);
+        if (int.TryParse(storedHours, out var hours))
+        {
+            var minutes = AppSettingsDefaults.ConvertLegacyIgnoreCheckHoursToMinutes(hours);
+            await SaveAndReturnIntAsync(AppSettingKeys.RequestIgnoreCheckMinutes, minutes, cancellationToken);
+            await DeleteSettingAsync(AppSettingKeys.RequestIgnoreCheckHours, cancellationToken);
+            return minutes;
+        }
+
+        return AppSettingsDefaults.RequestIgnoreCheckMinutes;
+    }
+
+    public async Task<int> SetRequestIgnoreCheckMinutesAsync(int minutes, CancellationToken cancellationToken = default)
+    {
+        if (minutes < MinIgnoreCheckMinutes || minutes > MaxIgnoreCheckMinutes)
+        {
+            throw new ArgumentException("Invalid ignore check minutes.");
+        }
+
+        await SaveAndReturnIntAsync(AppSettingKeys.RequestIgnoreCheckMinutes, minutes, cancellationToken);
+        await DeleteSettingAsync(AppSettingKeys.RequestIgnoreCheckHours, cancellationToken);
+        return minutes;
+    }
+
+    public async Task<int> GetRequestIgnoreCheckIntervalMinutesAsync(CancellationToken cancellationToken = default)
+    {
+        var stored = await GetSettingValueAsync(AppSettingKeys.RequestIgnoreCheckIntervalMinutes, cancellationToken);
+        return ParseBoundedInt(
+            stored,
+            AppSettingsDefaults.RequestIgnoreCheckIntervalMinutes,
+            MinIgnoreCheckIntervalMinutes,
+            MaxIgnoreCheckIntervalMinutes);
+    }
+
+    public async Task<int> SetRequestIgnoreCheckIntervalMinutesAsync(
+        int minutes,
+        CancellationToken cancellationToken = default)
+    {
+        if (minutes < MinIgnoreCheckIntervalMinutes || minutes > MaxIgnoreCheckIntervalMinutes)
+        {
+            throw new ArgumentException("Invalid ignore check interval minutes.");
+        }
+
+        await SaveAndReturnIntAsync(AppSettingKeys.RequestIgnoreCheckIntervalMinutes, minutes, cancellationToken);
+        return minutes;
+    }
+
+    public async Task<int> GetPbiotDurationMinutesAsync(CancellationToken cancellationToken = default)
+    {
+        var stored = await GetSettingValueAsync(AppSettingKeys.PbiotDurationMinutes, cancellationToken);
+        return ParseBoundedInt(
+            stored,
+            AppSettingsDefaults.PbiotDurationMinutes,
+            AppSettingsDefaults.MinPbiotDurationMinutes,
+            AppSettingsDefaults.MaxPbiotDurationMinutes);
+    }
+
+    public async Task SetPbiotDurationMinutesAsync(int minutes, CancellationToken cancellationToken = default)
+    {
+        if (minutes < AppSettingsDefaults.MinPbiotDurationMinutes || minutes > AppSettingsDefaults.MaxPbiotDurationMinutes)
+        {
+            throw new ArgumentException("Invalid PBiOT duration minutes.");
+        }
+
+        await SaveAndReturnIntAsync(AppSettingKeys.PbiotDurationMinutes, minutes, cancellationToken);
     }
 
     /// <summary>Окна подачи плановых заявок бригадой (локальное AppTimeZone).</summary>
@@ -733,6 +833,19 @@ public sealed class AppSettingsService
             .Where(x => x.Key == key)
             .Select(x => x.Value)
             .FirstOrDefaultAsync(cancellationToken);
+    }
+
+    private async Task DeleteSettingAsync(string key, CancellationToken cancellationToken)
+    {
+        var setting = await _dbContext.AppSettings
+            .FirstOrDefaultAsync(x => x.Key == key, cancellationToken);
+        if (setting is null)
+        {
+            return;
+        }
+
+        _dbContext.AppSettings.Remove(setting);
+        await _dbContext.SaveChangesAsync(cancellationToken);
     }
 
     private async Task SaveSettingAsync(string key, string value, CancellationToken cancellationToken)

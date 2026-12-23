@@ -387,8 +387,10 @@ public sealed class InspectionsController(
             return BadRequest(new { error = built.ErrorCode, message = built.Error });
         }
 
-        // Удаление старых пунктов и запись новых — атомарно.
-        await using var tx = await db.Database.BeginTransactionAsync(cancellationToken);
+        // Удаление старых пунктов и запись новых — атомарно. InMemory в тестах транзакции не умеет.
+        await using var tx = db.Database.IsRelational()
+            ? await db.Database.BeginTransactionAsync(cancellationToken)
+            : null;
 
         // BuildAsync уже поменял existing в трекере. Отцепляем, иначе SaveChanges персонала
         // заодно обновит проверку и снова упрётся в FK, если человека ещё нет в таблице.
@@ -398,16 +400,18 @@ public sealed class InspectionsController(
         var missingPerson = await MissingInspectionPersonAsync(existing, cancellationToken);
         if (missingPerson is not null)
         {
-            await tx.RollbackAsync(cancellationToken);
+            if (tx is not null)
+            {
+                await tx.RollbackAsync(cancellationToken);
+            }
+
             return BadRequest(new { error = missingPerson.Value.Code, message = missingPerson.Value.Message });
         }
 
         db.BrigadeInspections.Attach(existing);
         db.Entry(existing).State = EntityState.Modified;
 
-        await db.BrigadeInspectionRemarks
-            .Where(x => x.InspectionId == existing.Id)
-            .ExecuteDeleteAsync(cancellationToken);
+        await DeleteInspectionRemarksAsync(existing.Id, cancellationToken);
 
         foreach (var remark in built.Remarks!)
         {
@@ -417,7 +421,10 @@ public sealed class InspectionsController(
 
         DetachTrackedUsers();
         await db.SaveChangesAsync(cancellationToken);
-        await tx.CommitAsync(cancellationToken);
+        if (tx is not null)
+        {
+            await tx.CommitAsync(cancellationToken);
+        }
 
         var saved = await db.BrigadeInspections.AsNoTracking()
             .Include(x => x.Remarks)
@@ -840,9 +847,10 @@ public sealed class InspectionsController(
         CancellationToken cancellationToken)
     {
         var raw = requestRemarks ?? [];
+        // Нарушения необязательны: проверка без пунктов всё равно учитывается в рейтинге.
         if (raw.Count == 0)
         {
-            return (null, "Добавьте хотя бы одно нарушение.", "remarks_required");
+            return ([], null, null);
         }
 
         // AsNoTracking-индекс — не раздуваем ChangeTracker на 6k строк.
@@ -973,9 +981,10 @@ public sealed class InspectionsController(
             });
         }
 
+        // Пустые строки не считаем ошибкой: после удаления последнего нарушения проверка остаётся.
         if (result.Count == 0)
         {
-            return (null, "Добавьте хотя бы одно нарушение.", "remarks_required");
+            return ([], null, null);
         }
 
         if (catalogDirty)
@@ -1438,6 +1447,23 @@ public sealed class InspectionsController(
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Снимаем старые пункты перед записью нового списка (в т.ч. пустого).
+    /// ExecuteDelete нет у InMemory в интеграционных тестах — там удаляем через трекер.
+    /// </summary>
+    private async Task DeleteInspectionRemarksAsync(Guid inspectionId, CancellationToken cancellationToken)
+    {
+        var query = db.BrigadeInspectionRemarks.Where(x => x.InspectionId == inspectionId);
+        if (db.Database.IsRelational())
+        {
+            await query.ExecuteDeleteAsync(cancellationToken);
+            return;
+        }
+
+        var old = await query.ToListAsync(cancellationToken);
+        db.BrigadeInspectionRemarks.RemoveRange(old);
     }
 
     /// <summary>После неудачного INSERT номера проверка и её пункты должны снова уйти как Added.</summary>

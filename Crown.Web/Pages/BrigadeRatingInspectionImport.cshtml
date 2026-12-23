@@ -19,14 +19,14 @@
     <div class="mb-3" style="font-size: 0.875rem; line-height: 1.45;">
         <p class="mb-2">
             Файл .xlsx (колонки как у экспорта «@Model.Title»): первая строка — заголовки.
-            Обязательны дата, бригада, нарушения и проверяющий@(Model.IsSupervisingProfile ? ", результат (П/З/О)" : "").
+            Обязательны дата, бригада и проверяющий@(Model.IsSupervisingProfile ? ", результат (П/З/О)" : ""). Нарушения необязательны: пустая ячейка — проверка без пунктов.
             Бригада: «КРС-219», «ПРС-7», «213К» или номер. Нарушения «1. 2. 3.» режутся; в справочник акта новые строки не добавляются.
         </p>
         <p class="mb-1"><strong>Как считается результат импорта</strong></p>
         <ul class="mb-2 ps-3">
             <li><strong>Создано</strong> — новые проверки.@(Model.InspectionKind == BrigadeInspectionKind.Okn ? " Строки одного предписания (дата, бригада, №, проверяющий) склеиваются в одну проверку." : "")</li>
             <li><strong>Пропущено</strong> — дубликат уже загруженной проверки или повтор внутри файла.</li>
-            <li><strong>Ошибки</strong> — нет даты, бригады нет среди пользователей с ролью «Бригада», нет проверяющего или нарушений@(Model.IsSupervisingProfile ? ", пустой или непонятный П/З/О" : ""), а также дубликаты.</li>
+            <li><strong>Ошибки</strong> — нет даты, бригады нет среди пользователей с ролью «Бригада», нет проверяющего@(Model.IsSupervisingProfile ? ", пустой или непонятный П/З/О" : ""), а также дубликаты.</li>
         </ul>
         <p class="mb-0 text-muted">Перед импортом нажмите «Проверить» — увидите счётчики и каких бригад нет в системе.</p>
     </div>
@@ -69,8 +69,8 @@
             </div>
         }
         <div class="mb-2">
-            <label class="form-label" for="insp-map-remarks">Нарушения <span class="crown-req">*</span></label>
-            <select class="form-select" id="insp-map-remarks"></select>
+            <label class="form-label" for="insp-map-remarks">Нарушения</label>
+            <select class="form-select" id="insp-map-remarks"><option value="">— не импортировать —</option></select>
         </div>
         <div class="mb-2">
             <label class="form-label" for="insp-map-checker-pos">Должность</label>
@@ -248,18 +248,21 @@
     }
 
     function mappingError(body) {
-        if (body.reportDateColumn === null || body.brigadeColumn === null || body.remarksColumn === null || body.checkerColumn === null
+        if (body.reportDateColumn === null || body.brigadeColumn === null || body.checkerColumn === null
             || (isSupervising && body.outcomeColumn === null)) {
             return 'Укажите обязательные столбцы.';
         }
         const required = isSupervising
-            ? [body.reportDateColumn, body.brigadeColumn, body.outcomeColumn, body.remarksColumn, body.checkerColumn]
-            : [body.reportDateColumn, body.brigadeColumn, body.remarksColumn, body.checkerColumn];
+            ? [body.reportDateColumn, body.brigadeColumn, body.outcomeColumn, body.checkerColumn]
+            : [body.reportDateColumn, body.brigadeColumn, body.checkerColumn];
         if (new Set(required).size !== required.length) {
             return 'Обязательные поля должны ссылаться на разные столбцы.';
         }
         if (body.masterColumn !== null && required.indexOf(body.masterColumn) >= 0) {
             return 'Столбец мастера совпадает с обязательным полем.';
+        }
+        if (body.remarksColumn !== null && required.indexOf(body.remarksColumn) >= 0) {
+            return 'Столбец нарушений совпадает с обязательным полем.';
         }
         return null;
     }
@@ -319,7 +322,7 @@
                 fillSelect(document.getElementById('insp-map-master'), true);
                 fillSelect(document.getElementById('insp-map-outcome'), false);
                 fillSelect(document.getElementById('insp-map-well'), true);
-                fillSelect(document.getElementById('insp-map-remarks'), false);
+                fillSelect(document.getElementById('insp-map-remarks'), true);
                 fillSelect(document.getElementById('insp-map-checker-pos'), true);
                 fillSelect(document.getElementById('insp-map-checker'), false);
                 fillSelect(document.getElementById('insp-map-stop'), true);
@@ -336,11 +339,11 @@
                 commitBtn.disabled = true;
                 const rows = res.j.sampleRows || [];
                 let html = '<table class="table crown-table"><thead><tr>';
-                headers.forEach(function (h) { html += '<th>' + (h || '') + '</th>'; });
+                headers.forEach(function (h) { html += '<th>' + esc(h || '') + '</th>'; });
                 html += '</tr></thead><tbody>';
                 rows.slice(0, 5).forEach(function (row) {
                     html += '<tr>';
-                    (row || []).forEach(function (c) { html += '<td>' + (c || '') + '</td>'; });
+                    (row || []).forEach(function (c) { html += '<td>' + esc(c || '') + '</td>'; });
                     html += '</tr>';
                 });
                 html += '</tbody></table>';

@@ -16,6 +16,11 @@ public sealed class ApiSecurityTests : IClassFixture<CrownApiFactory>
     [InlineData("/api/transport/board")]
     [InlineData("/api/audit-log")]
     [InlineData("/api/users")]
+    [InlineData("/api/users/departments")]
+    [InlineData("/api/settings")]
+    [InlineData("/api/settings/smtp")]
+    [InlineData("/api/personnel")]
+    [InlineData("/api/feedback")]
     public async Task ProtectedEndpoints_WithoutAuth_Return401(string url)
     {
         using var client = _factory.CreateClient();

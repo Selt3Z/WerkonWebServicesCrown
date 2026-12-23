@@ -1,0 +1,63 @@
+@page "/pbiot/done"
+@model PbiotDoneModel
+@{
+    ViewData["Title"] = "Результат";
+    Layout = "_PbiotLayout";
+}
+
+<section class="pbiot-card">
+    <h1 class="section-title">Тестирование завершено</h1>
+
+    @if (Model.Result is not null)
+    {
+        var tone = Model.Result.Passed ? "text-success" : "text-danger";
+        <p class="pbiot-score @tone">@Model.Result.CorrectCount/@Model.Result.QuestionCount</p>
+        <p class="pbiot-verdict @tone">@(Model.Result.Passed ? "Сдал" : "Не сдал")</p>
+        <p class="pbiot-lead">
+            Верных ответов: @Model.Result.CorrectCount из @Model.Result.QuestionCount. Допустимо ошибок: @Model.Result.MaxErrors.
+        </p>
+        <dl class="entity-meta">
+            <div class="entity-meta-item">
+                <dt>ФИО</dt>
+                <dd>@Model.Result.FullName</dd>
+            </div>
+            <div class="entity-meta-item">
+                <dt>Дата рождения</dt>
+                <dd>@Model.Result.BirthDate.ToString("dd.MM.yyyy")</dd>
+            </div>
+            <div class="entity-meta-item">
+                <dt>Должность</dt>
+                <dd>@Model.Result.Position</dd>
+            </div>
+            <div class="entity-meta-item">
+                <dt>Начало</dt>
+                <dd>@Model.StartedAtText</dd>
+            </div>
+            <div class="entity-meta-item">
+                <dt>Окончание</dt>
+                <dd>@Model.FinishedAtText</dd>
+            </div>
+        </dl>
+
+        if (Model.Result.TextAnswers.Count > 0)
+        {
+            <h2 class="section-title mt-3">Ответы для проверки проктором</h2>
+            <p class="pbiot-lead text-muted">В счёт не входят.</p>
+            @foreach (var item in Model.Result.TextAnswers)
+            {
+                <div class="mb-3">
+                    <div class="pbiot-question-text">@item.Number. @item.Question</div>
+                    <div class="pbiot-text-answer">@(string.IsNullOrWhiteSpace(item.Answer) ? "— нет ответа —" : item.Answer)</div>
+                </div>
+            }
+        }
+    }
+    else if (!string.IsNullOrEmpty(Model.Error))
+    {
+        <div class="alert alert-danger">@Model.Error</div>
+    }
+
+    <form method="post" asp-page="/Logout" class="mt-3">
+        <button type="submit" class="btn btn-primary">Завершить</button>
+    </form>
+</section>

@@ -212,7 +212,8 @@ public sealed class NetplanHostService
         // Только абсолютный путь без traversal.
         if (!value.StartsWith("/etc/netplan/", StringComparison.Ordinal)
             || value.Contains("..", StringComparison.Ordinal)
-            || value.Contains('\0'))
+            || value.Contains('\0')
+            || value.IndexOfAny(['\'', '"', '$', '`', '\n', '\r', ';', '|', '&']) >= 0)
         {
             return "/etc/netplan/00-installer-config.yaml";
         }

@@ -1,0 +1,101 @@
+@page "/pbiot/run"
+@model PbiotRunModel
+@{
+    ViewData["Title"] = "Вопросы";
+    Layout = "_PbiotLayout";
+}
+
+<section class="pbiot-card pbiot-card-wide">
+    <h1 class="section-title">@(Model.Quiz?.Title ?? "Тестирование ПБиОТ")</h1>
+
+    @if (!string.IsNullOrEmpty(Model.Error))
+    {
+        <div class="alert alert-danger">@Model.Error</div>
+    }
+
+    @if (Model.Quiz is not null)
+    {
+        <div class="pbiot-timer" id="pbiot-timer" role="timer" data-seconds="@Model.Quiz.RemainingSeconds">
+            Осталось: <span id="pbiot-timer-value">@($"{Model.Quiz.RemainingSeconds / 60:00}:{Model.Quiz.RemainingSeconds % 60:00}")</span>
+        </div>
+
+        <form method="post" class="pbiot-quiz" id="pbiot-quiz">
+            @{
+                var n = 0;
+            }
+            @foreach (var question in Model.Quiz.Questions)
+            {
+                n++;
+                <fieldset class="pbiot-question @(question.IsMultiple ? "pbiot-question-multi" : null)">
+                    <legend class="pbiot-question-text">@n. @question.Text</legend>
+                    @if (question.IsText)
+                    {
+                        <textarea class="form-control pbiot-answer" name="Answers[@question.Id]" rows="5" maxlength="2000"
+                                  aria-label="Ваш ответ" required>@Model.Answers.GetValueOrDefault(question.Id)</textarea>
+                    }
+                    @foreach (var option in question.Options)
+                    {
+                        var inputId = $"q-{question.Id}-{option.Id}";
+                        var selected = Model.Answers.TryGetValue(question.Id, out var chosen)
+                            && (chosen ?? string.Empty).Split(',').Contains(option.Id);
+                        <label class="pbiot-option" for="@inputId">
+                            <input class="form-check-input" type="@(question.IsMultiple ? "checkbox" : "radio")"
+                                   id="@inputId"
+                                   name="Answers[@question.Id]"
+                                   value="@option.Id"
+                                   @(selected ? "checked" : null)
+                                   required="@(!question.IsMultiple)" />
+                            <span>@option.Text</span>
+                        </label>
+                    }
+                </fieldset>
+            }
+
+            <div class="crown-form-actions">
+                <button type="submit" class="btn btn-primary">Завершить тестирование</button>
+            </div>
+        </form>
+
+        <script>
+            (function () {
+                var timer = document.getElementById('pbiot-timer');
+                var value = document.getElementById('pbiot-timer-value');
+                var form = document.getElementById('pbiot-quiz');
+                // Считаем от дедлайна, а не вычитаем по тику: свёрнутая вкладка тормозит setInterval.
+                var deadline = Date.now() + Number(timer.dataset.seconds) * 1000;
+                var sent = false;
+                var interval = 0;
+
+                // У группы чекбоксов нет своего required: пока ничего не отмечено, ошибка висит на первом.
+                var groups = form.querySelectorAll('.pbiot-question-multi');
+                function validateGroups() {
+                    groups.forEach(function (group) {
+                        var any = group.querySelector('input:checked') !== null;
+                        group.querySelector('input').setCustomValidity(any ? '' : 'Отметьте хотя бы один вариант.');
+                    });
+                }
+                form.addEventListener('change', validateGroups);
+                validateGroups();
+
+                function pad(n) {
+                    return (n < 10 ? '0' : '') + n;
+                }
+
+                function tick() {
+                    var left = Math.max(0, Math.round((deadline - Date.now()) / 1000));
+                    value.textContent = pad(Math.floor(left / 60)) + ':' + pad(left % 60);
+                    timer.classList.toggle('pbiot-timer-low', left <= 120);
+                    if (left === 0 && !sent) {
+                        sent = true;
+                        window.clearInterval(interval);
+                        // submit() обходит required — уходят только отмеченные ответы.
+                        form.submit();
+                    }
+                }
+
+                interval = window.setInterval(tick, 500);
+                tick();
+            }());
+        </script>
+    }
+</section>

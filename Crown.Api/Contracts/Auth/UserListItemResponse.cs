@@ -11,6 +11,8 @@ public sealed class UserListItemResponse
     public string? BrigadeWorkshop { get; set; }
     public string Role { get; set; } = string.Empty;
     public bool IsActive { get; set; } = true;
+    public string? Email { get; set; }
+    public Guid? IgnoreNotifyUserId { get; set; }
 
     public DateTime? LastActivityAtUtc { get; set; }
 }

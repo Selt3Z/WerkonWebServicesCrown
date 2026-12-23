@@ -197,6 +197,27 @@ a.history-user-link:hover {
     text-align: center;
     min-width: 5.5rem;
 }
+.department-permissions-table .perm-workshop-row td {
+    background: var(--r-table-head, #f1f5f9);
+    font-weight: 600;
+}
+.department-permissions-table .perm-workshop-row td:first-child {
+    background: var(--r-table-head, #f1f5f9);
+    max-width: 22rem;
+    overflow: visible;
+}
+.department-permissions-table .perm-brigade-row td:first-child {
+    padding-left: 1.6rem;
+    font-weight: 400;
+}
+.perm-workshop-toggle {
+    border: 0;
+    background: transparent;
+    padding: 0 0.3rem 0 0;
+    line-height: 1;
+    color: inherit;
+    cursor: pointer;
+}
 
 .crown-table th { white-space: nowrap; font-size: 0.82rem; }
 .crown-table td { vertical-align: middle; font-size: 0.88rem; }
@@ -441,12 +462,17 @@ a.history-user-link:hover {
     white-space: nowrap;
 }
 
-.brigade-add-form-grid > .mb-2 > .form-control,
-.brigade-add-form-grid > .mb-2 > .form-select,
+.brigade-add-form-grid > .mb-2 > .form-control:not(.mt-1),
+.brigade-add-form-grid > .mb-2 > .form-select:not(.mt-1),
 .brigade-add-form-grid > .mb-2 > input[type="hidden"] + .form-select,
-.brigade-add-form-grid > .mb-2 > input[type="hidden"] + .form-control,
+.brigade-add-form-grid > .mb-2 > input[type="hidden"] + .form-control:not(.mt-1),
 .brigade-add-form-grid > .mb-2 > .d-flex.flex-wrap {
     margin-top: 0 !important;
+}
+
+/* Поле нового заказчика — тот же отступ, что у «Должность / ФИО» (там mt-1 на обёртке). */
+.brigade-add-form-grid > .mb-2 > .form-control.mt-1 {
+    margin-top: 0.25rem !important;
 }
 
 /* Результат / Признаки / УПП: без резерва высоты лейбла — радио и галки сразу под заголовком */
@@ -1106,9 +1132,29 @@ a.history-user-link:hover {
 .brigade-swatch-stops { background: #57b57f; }
 .brigade-swatch-open { background: #c45c26; }
 .brigade-swatch-hours { background: #2765a8; }
+.brigade-swatch-claims { background: #c45c26; }
+.brigade-swatch-resolved { background: #2f8f5b; }
+.brigade-swatch-rank-hours { background: var(--r-brand, #d6007f); }
+.brigade-swatch-rank-claims { background: #2765a8; }
 
 .brigade-trend-stops { background: #57b57f; }
 .brigade-trend-hours { background: #2765a8; }
+.brigade-trend-claims { background: #c45c26; }
+
+/* Три ряда: чуть уже столбики, иначе год/месяц не влезают в колонку. */
+.brigade-trend-chart .summary-trend-bar {
+    width: 0.48rem;
+}
+
+.brigade-trend-chart.summary-trend-chart-dense .summary-trend-column {
+    min-width: 40px;
+    width: 40px;
+}
+
+.brigade-trend-chart.summary-trend-chart-year .summary-trend-column {
+    min-width: 38px;
+    width: 38px;
+}
 
 .brigade-resolution-layout {
     display: flex;
@@ -1181,6 +1227,23 @@ a.history-user-link:hover {
     height: 100%;
     background: var(--r-brand, #d6007f);
     border-radius: inherit;
+}
+
+.brigade-rank-bar-claims {
+    background: #2765a8;
+}
+
+.brigade-rank-panel-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 0.5rem 1rem;
+    margin-bottom: 0.75rem;
+}
+
+.brigade-rank-panel-head .section-title {
+    margin-bottom: 0;
 }
 
 .brigade-top-remarks {
@@ -1494,4 +1557,125 @@ a.brigade-top-detail-link:hover {
     display: flex;
     flex-wrap: wrap;
     gap: 0.4rem;
+}
+
+/* Очный тест ПБиОТ: без сайдбара Crown, поля того же компактного размера. */
+.pbiot-body {
+    margin: 0;
+    background: var(--r-bg, #f4f6f8);
+}
+
+.pbiot-shell {
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+}
+
+.pbiot-header {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    padding: 0.7rem 1rem;
+    border-bottom: 1px solid var(--r-border-subtle, #d8dee6);
+    background: var(--r-surface, #fff);
+}
+
+/* Тот же размер, что .nav-brand-logo в боковом меню. */
+.pbiot-logo {
+    width: 148px;
+    height: auto;
+    object-fit: contain;
+}
+
+.pbiot-timer {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    padding: 0.4rem 0;
+    margin-bottom: 0.6rem;
+    background: var(--r-bg, #f4f6f8);
+    border-bottom: 1px solid var(--r-border-subtle, #d8dee6);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
+.pbiot-timer-low {
+    color: var(--bs-danger, #dc3545);
+}
+
+.pbiot-verdict {
+    font-size: 1.25rem;
+    font-weight: 700;
+    margin-bottom: 0.4rem;
+}
+
+.pbiot-main {
+    flex: 1;
+    padding: 1.25rem 1rem 2rem;
+}
+
+.pbiot-card {
+    max-width: 36rem;
+    margin: 0 auto;
+}
+
+.pbiot-card-wide {
+    max-width: 46rem;
+}
+
+.pbiot-card-journal {
+    max-width: 72rem;
+}
+
+.pbiot-lead {
+    margin-bottom: 1rem;
+}
+
+.pbiot-question {
+    border: 0;
+    margin: 0 0 1rem;
+    padding: 0;
+}
+
+.pbiot-question-text {
+    float: none;
+    width: auto;
+    font-size: 0.95rem;
+    font-weight: 600;
+    margin-bottom: 0.45rem;
+}
+
+.pbiot-option {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.45rem;
+    margin: 0 0 0.35rem;
+    font-size: 0.875rem;
+}
+
+.pbiot-option .form-check-input {
+    margin-top: 0.2rem;
+}
+
+/* Выше обычных полей: сюда пишут развёрнутый ответ. */
+.pbiot-answer.form-control {
+    min-height: 7.5rem;
+}
+
+.pbiot-text-answer {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font-size: 0.875rem;
+    padding: 0.45rem 0.6rem;
+    border: 1px solid var(--r-border-subtle, #d8dee6);
+    border-radius: 0.375rem;
+    background: var(--r-surface, #fff);
+}
+
+.pbiot-score {
+    font-size: 2.4rem;
+    font-weight: 700;
+    line-height: 1.1;
+    margin: 0.4rem 0 0.6rem;
 }

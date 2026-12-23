@@ -18,7 +18,7 @@
     <div class="mb-3" style="font-size: 0.875rem; line-height: 1.45;">
         <p class="mb-2">
             Файл .xlsx (как «Сводка супервайзера»). Шапка может быть в 2–3 строки — заголовки ищутся сами.
-            Обязательны: скважина, бригада, дата, вид нарушения, подрядчик.
+            Обязательны: скважина, бригада, дата, подрядчик. Нарушения необязательны: пустая ячейка — визит без пунктов.
         </p>
         <p class="mb-1"><strong>Как считается результат импорта</strong></p>
         <ul class="mb-2 ps-3">
@@ -92,8 +92,8 @@
             <select class="form-select" id="sv-map-supervisor"><option value="">— не импортировать —</option></select>
         </div>
         <div class="mb-2">
-            <label class="form-label" for="sv-map-violation">Вид нарушения <span class="crown-req">*</span></label>
-            <select class="form-select" id="sv-map-violation"></select>
+            <label class="form-label" for="sv-map-violation">Вид нарушения</label>
+            <select class="form-select" id="sv-map-violation"><option value="">— не импортировать —</option></select>
         </div>
         <div class="mb-2">
             <label class="form-label" for="sv-map-desc">Описание</label>
@@ -157,6 +157,14 @@
         hours_invalid: 'некорректные часы',
         duplicate: 'дубликат визита'
     };
+
+    function esc(s) {
+        return String(s)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;');
+    }
 
     function fillSelect(sel, withEmpty) {
         sel.innerHTML = withEmpty ? '<option value="">— не импортировать —</option>' : '';
@@ -251,7 +259,7 @@
 
     function mappingReady(body) {
         return body.wellNumberColumn != null && body.brigadeColumn != null && body.visitDateColumn != null
-            && body.violationTypeColumn != null && body.contractorColumn != null;
+            && body.contractorColumn != null;
     }
 
     function invalidateAnalyze() {
@@ -323,8 +331,8 @@
             };
             reader.readAsDataURL(f);
 
-            ['sv-map-well','sv-map-brigade','sv-map-date','sv-map-violation','sv-map-contractor'].forEach(id => fillSelect(document.getElementById(id), false));
-            ['sv-map-oil','sv-map-workshop','sv-map-enterprise','sv-map-repair','sv-map-worktype','sv-map-workduring','sv-map-started','sv-map-ended','sv-map-supervisor','sv-map-desc','sv-map-measures','sv-map-stop','sv-map-penalty','sv-map-fix','sv-map-note']
+            ['sv-map-well','sv-map-brigade','sv-map-date','sv-map-contractor'].forEach(id => fillSelect(document.getElementById(id), false));
+            ['sv-map-oil','sv-map-workshop','sv-map-enterprise','sv-map-repair','sv-map-worktype','sv-map-workduring','sv-map-started','sv-map-ended','sv-map-supervisor','sv-map-violation','sv-map-desc','sv-map-measures','sv-map-stop','sv-map-penalty','sv-map-fix','sv-map-note']
                 .forEach(id => fillSelect(document.getElementById(id), true));
             guess();
             mapWrap.hidden = false;
@@ -335,11 +343,11 @@
             const rows = j.sampleRows || [];
             if (rows.length) {
                 let html = '<table class="table table-sm crown-table"><thead><tr>';
-                headers.forEach(h => { html += '<th>' + (h || '') + '</th>'; });
+                headers.forEach(h => { html += '<th>' + esc(h || '') + '</th>'; });
                 html += '</tr></thead><tbody>';
                 rows.slice(0, 5).forEach(r => {
                     html += '<tr>';
-                    (r || []).forEach(c => { html += '<td>' + (c || '') + '</td>'; });
+                    (r || []).forEach(c => { html += '<td>' + esc(c || '') + '</td>'; });
                     html += '</tr>';
                 });
                 html += '</tbody></table>';
@@ -358,6 +366,12 @@
         const body = buildBody();
         if (!mappingReady(body)) {
             status.textContent = 'Заполните обязательные столбцы (в т.ч. подрядчик для фильтра).';
+            return;
+        }
+        if (body.violationTypeColumn != null
+            && [body.wellNumberColumn, body.brigadeColumn, body.visitDateColumn, body.contractorColumn]
+                .indexOf(body.violationTypeColumn) >= 0) {
+            status.textContent = 'Столбец нарушений совпадает с обязательным полем.';
             return;
         }
         status.textContent = 'Проверяю…';
@@ -387,6 +401,13 @@
         const body = buildBody();
         if (!mappingReady(body)) {
             status.textContent = 'Заполните обязательные столбцы (в т.ч. подрядчик для фильтра).';
+            return;
+        }
+        if (body.violationTypeColumn != null
+            && [body.wellNumberColumn, body.brigadeColumn, body.visitDateColumn, body.contractorColumn]
+                .indexOf(body.violationTypeColumn) >= 0) {
+            status.textContent = 'Столбец нарушений совпадает с обязательным полем.';
+            commitBtn.disabled = !analyzedOk;
             return;
         }
         status.textContent = 'Импорт…';

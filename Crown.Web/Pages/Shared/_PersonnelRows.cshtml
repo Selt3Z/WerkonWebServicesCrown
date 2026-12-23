@@ -1,11 +1,12 @@
-@model List<PersonnelPerson>
+@model (List<PersonnelPerson> Items, bool ShowOwner, bool FromAll)
 @{
-    var showOwner = ViewData["ShowPersonnelOwner"] as bool? == true;
-    var fromAll = ViewData["PersonnelFromAll"] as bool? == true;
+    var items = Model.Items;
+    var showOwner = Model.ShowOwner;
+    var fromAll = Model.FromAll;
 }
-@foreach (var p in Model)
+@foreach (var p in items)
 {
-    <tr class="table-row-action @(p.IsActive ? null : "crown-row-archived")"
+    <tr class="table-row-action"
         data-href="@(fromAll ? $"/personnel/edit/{p.Id}?from=all" : $"/personnel/edit/{p.Id}")"
         tabindex="0"
         role="link"
@@ -16,6 +17,5 @@
         {
             <td>@(string.IsNullOrWhiteSpace(p.OwnerDisplayName) ? "—" : p.OwnerDisplayName)</td>
         }
-        <td>@(p.IsActive ? "Активен" : "Неактивен")</td>
     </tr>
 }

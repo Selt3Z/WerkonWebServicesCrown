@@ -1157,9 +1157,7 @@ public sealed class RequestsController : ControllerBase
             Id = Guid.NewGuid(),
             ServiceRequestId = id,
             FileName = Path.GetFileName(file.FileName),
-            ContentType = string.IsNullOrWhiteSpace(file.ContentType)
-                ? "application/octet-stream"
-                : file.ContentType,
+            ContentType = AttachmentDownload.ResolveContentType(file.FileName),
             SizeBytes = size,
             StoragePath = relative,
             UploadedAt = DateTimeOffset.UtcNow,
@@ -1203,13 +1201,14 @@ public sealed class RequestsController : ControllerBase
             return NotFound();
         }
 
-        // inline=true — для object/img в превью (без Content-Disposition: attachment).
-        if (inline)
+        var contentType = AttachmentDownload.ResolveContentType(attachment.FileName);
+        // inline=true — для object/img в превью; HTML/SVG всегда как скачивание.
+        if (inline && AttachmentDownload.CanServeInline(attachment.FileName))
         {
-            return PhysicalFile(path, attachment.ContentType);
+            return PhysicalFile(path, contentType);
         }
 
-        return PhysicalFile(path, attachment.ContentType, attachment.FileName);
+        return PhysicalFile(path, contentType, attachment.FileName);
     }
 
     [HttpGet("{id:long}/attachments/{attachmentId:guid}/preview")]

@@ -13,4 +13,8 @@ public sealed class SaveUserRequest
     public string? BrigadeWorkshop { get; set; }
     public string Role { get; set; } = string.Empty;
     public bool IsActive { get; set; } = true;
+    /// <summary>Почта для оповещений. Пусто — письма на эту учётку не шлём.</summary>
+    public string? Email { get; set; }
+    /// <summary>Подразделение-получатель писем о заявках без внимания (роль Department).</summary>
+    public Guid? IgnoreNotifyUserId { get; set; }
 }

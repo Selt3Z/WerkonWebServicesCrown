@@ -12,9 +12,6 @@ public sealed class PersonnelModel(CrownApiClient api) : PageModel
     [BindProperty(SupportsGet = true)]
     public string? Q { get; set; }
 
-    [BindProperty(SupportsGet = true)]
-    public string? State { get; set; }
-
     /// <summary>Для staff и права «Персонал всех» — чей персонал смотрим. Иначе всегда свой.</summary>
     [BindProperty(SupportsGet = true)]
     public Guid? OwnerUserId { get; set; }
@@ -73,9 +70,9 @@ public sealed class PersonnelModel(CrownApiClient api) : PageModel
         }
 
         Response.Headers["X-Has-More"] = hasMore ? "true" : "false";
-        ViewData["ShowPersonnelOwner"] = CanManageAll && OwnerUserId is null;
-        ViewData["PersonnelFromAll"] = CanManageAll && OwnerUserId is null;
-        return Partial("_PersonnelRows", items);
+        // Флаги колонки «Подразделение» в модели partial: ViewData хендлера до _PersonnelRows не доходит.
+        var showOwner = CanManageAll && OwnerUserId is null;
+        return Partial("_PersonnelRows", (items, showOwner, showOwner));
     }
 
     public async Task<IActionResult> OnGetMoreCardsAsync(int skip)
@@ -92,9 +89,8 @@ public sealed class PersonnelModel(CrownApiClient api) : PageModel
         }
 
         Response.Headers["X-Has-More"] = hasMore ? "true" : "false";
-        ViewData["ShowPersonnelOwner"] = CanManageAll && OwnerUserId is null;
-        ViewData["PersonnelFromAll"] = CanManageAll && OwnerUserId is null;
-        return Partial("_PersonnelCards", items);
+        var showOwner = CanManageAll && OwnerUserId is null;
+        return Partial("_PersonnelCards", (items, showOwner, showOwner));
     }
 
     private string? EffectiveOwnerQuery() =>
@@ -115,7 +111,6 @@ public sealed class PersonnelModel(CrownApiClient api) : PageModel
             "api/personnel",
             ("ownerUserId", EffectiveOwnerQuery()),
             ("search", Q?.Trim()),
-            ("activeFilter", State),
             ("skip", skip.ToString()),
             ("take", UiHelpers.PageSize.ToString()));
 

@@ -150,24 +150,28 @@ public sealed class BrigadeRatingSupervisorSummaryEditModel(CrownApiClient api, 
             StartedAt = startedAt,
             EndedAt = endedAt,
             SupervisorName = Input.SupervisorName,
-            Violations = Input.Violations.Select(v =>
-            {
-                var measures = string.Equals(v.MeasuresTakenPreset, "__other__", StringComparison.Ordinal)
-                    ? Clean(v.MeasuresTakenOther)
-                    : Clean(v.MeasuresTakenPreset);
-                return new SaveSupervisorViolationRequest
+            Violations = (Input.Violations ?? [])
+                .Select(v =>
                 {
-                    ActItemId = v.ActItemId is Guid aid && aid != Guid.Empty && !v.IsManual ? aid : null,
-                    ViolationTypeText = Clean(v.ViolationTypeText),
-                    IsManual = v.IsManual || v.ActItemId is null || v.ActItemId == Guid.Empty,
-                    Description = Clean(v.Description),
-                    MeasuresTaken = measures,
-                    StopHours = v.StopHours,
-                    PenaltyHours = v.PenaltyHours,
-                    FixProposal = Clean(v.FixProposal),
-                    Note = Clean(v.Note)
-                };
-            }).ToList()
+                    var measures = string.Equals(v.MeasuresTakenPreset, "__other__", StringComparison.Ordinal)
+                        ? Clean(v.MeasuresTakenOther)
+                        : Clean(v.MeasuresTakenPreset);
+                    return new SaveSupervisorViolationRequest
+                    {
+                        ActItemId = v.ActItemId is Guid aid && aid != Guid.Empty && !v.IsManual ? aid : null,
+                        ViolationTypeText = Clean(v.ViolationTypeText),
+                        IsManual = v.IsManual || v.ActItemId is null || v.ActItemId == Guid.Empty,
+                        Description = Clean(v.Description),
+                        MeasuresTaken = measures,
+                        StopHours = v.StopHours,
+                        PenaltyHours = v.PenaltyHours,
+                        FixProposal = Clean(v.FixProposal),
+                        Note = Clean(v.Note)
+                    };
+                })
+                // Пустые строки не шлём: после удаления последнего нарушения визит остаётся.
+                .Where(v => !IsEmptyViolation(v))
+                .ToList()
         };
 
         var wasEdit = Id is not null;
@@ -275,7 +279,9 @@ public sealed class BrigadeRatingSupervisorSummaryEditModel(CrownApiClient api, 
             ActItems = acts.Data?.Items ?? [];
         }
 
-        if (Input.Violations.Count == 0)
+        Input.Violations ??= [];
+        // На новом визите одна пустая строка для удобства; при редактировании без нарушений список пустой.
+        if (!IsEdit && Input.Violations.Count == 0)
         {
             Input.Violations.Add(new ViolationFormRow());
         }
@@ -320,6 +326,17 @@ public sealed class BrigadeRatingSupervisorSummaryEditModel(CrownApiClient api, 
 
     private static string? Clean(string? s) =>
         string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+
+    /// <summary>Пустая строка формы — не нарушение; визит без пунктов допустим.</summary>
+    private static bool IsEmptyViolation(SaveSupervisorViolationRequest v) =>
+        v.ActItemId is null
+        && string.IsNullOrWhiteSpace(v.ViolationTypeText)
+        && string.IsNullOrWhiteSpace(v.Description)
+        && string.IsNullOrWhiteSpace(v.MeasuresTaken)
+        && v.StopHours == 0
+        && v.PenaltyHours == 0
+        && string.IsNullOrWhiteSpace(v.FixProposal)
+        && string.IsNullOrWhiteSpace(v.Note);
 
     public sealed class VisitFormInput
     {

@@ -86,8 +86,8 @@ public sealed class IdentitySeedHostedService : IHostedService
                 Id = Guid.NewGuid(),
                 UserName = adminUserName,
                 DisplayName = adminDisplayName,
-                Email = $"{adminUserName}@local",
-                EmailConfirmed = true
+                Email = null,
+                EmailConfirmed = false
             };
 
             var createResult = await userManager.CreateAsync(adminUser, adminPassword);
@@ -186,6 +186,10 @@ public sealed class IdentitySeedHostedService : IHostedService
 
         var appTimeZone = scope.ServiceProvider.GetRequiredService<AppTimeZone>();
         appTimeZone.SetTimeZoneId(timeZoneSetting.Value);
+
+        // Служебная учётка очного теста: не в списках пользователей, пароль задают в настройках.
+        var pbiot = scope.ServiceProvider.GetRequiredService<Crown.Infrastructure.Pbiot.PbiotAccountService>();
+        await pbiot.EnsureAsync(cancellationToken);
     }
 
     /// <summary>Существующие логины с заглавными буквами приводим к нижнему регистру.</summary>
@@ -211,11 +215,6 @@ public sealed class IdentitySeedHostedService : IHostedService
                     previous,
                     string.Join(", ", renamed.Errors.Select(x => x.Description)));
                 continue;
-            }
-
-            if (string.Equals(user.Email, $"{previous}@local", StringComparison.OrdinalIgnoreCase))
-            {
-                await userManager.SetEmailAsync(user, $"{lower}@local");
             }
         }
     }

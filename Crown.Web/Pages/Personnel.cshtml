@@ -39,15 +39,13 @@
             </select>
         </div>
         <input type="hidden" name="q" value="@Model.Q" />
-        <input type="hidden" name="state" value="@Model.State" />
     </form>
 }
 
 @{
     var showOwner = Model.CanManageAll && Model.OwnerUserId is null;
-    ViewData["ShowPersonnelOwner"] = showOwner;
-    ViewData["PersonnelFromAll"] = showOwner;
-    var colCount = showOwner ? 4 : 3;
+    var colCount = showOwner ? 3 : 2;
+    var listPartial = (Model.Items, showOwner, showOwner);
 }
 
 <form method="get" class="list-filters clients-filters mb-3">
@@ -58,35 +56,6 @@
         <div class="filter-field filter-field-inline filter-field-search">
             <label class="form-label" for="pers-q">Поиск</label>
             <input id="pers-q" class="form-control" type="search" name="q" value="@Model.Q" placeholder="@(showOwner ? "ФИО, должность или подразделение" : "ФИО или должность")" />
-        </div>
-        <div class="filter-field filter-field-inline">
-            <label class="form-label" for="pers-state">Статус</label>
-            <select id="pers-state" class="form-select" name="state">
-                @if (string.IsNullOrEmpty(Model.State))
-                {
-                    <option value="" selected>Все</option>
-                }
-                else
-                {
-                    <option value="">Все</option>
-                }
-                @if (Model.State == "active")
-                {
-                    <option value="active" selected>Активные</option>
-                }
-                else
-                {
-                    <option value="active">Активные</option>
-                }
-                @if (Model.State == "inactive")
-                {
-                    <option value="inactive" selected>Неактивные</option>
-                }
-                else
-                {
-                    <option value="inactive">Неактивные</option>
-                }
-            </select>
         </div>
     </form>
 
@@ -116,14 +85,12 @@
                 {
                     <th>Подразделение</th>
                 }
-                <th>Статус</th>
             </tr>
             </thead>
             <tbody data-infinite-scroll
                    data-more-url="@UiHelpers.BuildUrl("/personnel",
                        ("handler", "More"),
                        ("q", Model.Q),
-                       ("state", Model.State),
                        ("ownerUserId", Model.CanManageAll ? Model.OwnerUserId?.ToString() : null))"
                    data-skip="@Model.Items.Count"
                    data-has-more="@(Model.HasMore ? "true" : "false")">
@@ -133,7 +100,7 @@
             }
             else
             {
-                <partial name="_PersonnelRows" model="Model.Items" />
+                <partial name="_PersonnelRows" model="listPartial" />
             }
             </tbody>
         </table>
@@ -144,7 +111,6 @@
          data-more-url="@UiHelpers.BuildUrl("/personnel",
              ("handler", "MoreCards"),
              ("q", Model.Q),
-             ("state", Model.State),
              ("ownerUserId", Model.CanManageAll ? Model.OwnerUserId?.ToString() : null))"
          data-skip="@Model.Items.Count"
          data-has-more="@(Model.HasMore ? "true" : "false")">
@@ -154,7 +120,7 @@
         }
         else
         {
-            <partial name="_PersonnelCards" model="Model.Items" />
+            <partial name="_PersonnelCards" model="listPartial" />
         }
     </div>
 <div class="infinite-scroll-sentinel" hidden></div>

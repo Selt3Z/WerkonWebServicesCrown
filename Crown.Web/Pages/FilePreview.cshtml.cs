@@ -29,7 +29,7 @@ public sealed class FilePreviewModel(CrownApiClient api) : PageModel
         $"/requests/{RequestId}?handler=Download&attachmentId={AttachmentId}&inline=true";
 
     public string BackUrl =>
-        string.IsNullOrWhiteSpace(Back) ? $"/requests/{RequestId}" : Back;
+        LocalUrl.IsLocal(Back) ? Back! : $"/requests/{RequestId}";
 
     public async Task<IActionResult> OnGetAsync()
     {

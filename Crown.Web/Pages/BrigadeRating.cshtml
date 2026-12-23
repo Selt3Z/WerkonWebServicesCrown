@@ -5,15 +5,18 @@
     var d = Model.Dashboard;
     var cmp = d?.PeriodComparison;
     var maxScore = d?.BrigadeRanking.Count > 0 ? Math.Max(1m, d.BrigadeRanking.Max(x => x.Score)) : 1m;
+    var maxClaims = d?.BrigadeRanking.Count > 0 ? Math.Max(1, d.BrigadeRanking.Max(x => x.ClaimCount)) : 1;
     var maxHours = d?.BrigadeRanking.Count > 0 ? Math.Max(1m, d.BrigadeRanking.Max(x => x.TotalHours)) : 1m;
     var maxStops = d?.BrigadeRanking.Count > 0 ? Math.Max(1, d.BrigadeRanking.Max(x => x.StoppageCount)) : 1;
     var maxOpen = d?.BrigadeRanking.Count > 0 ? Math.Max(1, d.BrigadeRanking.Max(x => x.UnresolvedRemarkCount)) : 1;
     var maxTrendStops = d?.DailyTrend.Count > 0 ? Math.Max(1, d.DailyTrend.Max(x => x.StoppageCount)) : 1;
     var maxTrendHours = d?.DailyTrend.Count > 0 ? Math.Max(1m, d.DailyTrend.Max(x => x.Hours)) : 1m;
+    var maxTrendClaims = d?.DailyTrend.Count > 0 ? Math.Max(1, d.DailyTrend.Max(x => x.ClaimCount)) : 1;
     var maxStopper = d?.TopStoppers.Count > 0 ? Math.Max(1, d.TopStoppers.Max(x => x.StoppageCount)) : 1;
     // Длина = доля Score (часы остановок + штрафы СВ) от максимума; длиннее = хуже.
     string BarWidth(decimal score) =>
         CssPct(maxScore <= 0 ? 0 : Math.Round(score / maxScore * 100m, 1));
+    string ClaimBar(int claims) => CountBar(claims, maxClaims);
     string CssPct(decimal value) =>
         $"{Math.Clamp(value, 0m, 100m).ToString(System.Globalization.CultureInfo.InvariantCulture)}%";
     string HoursBar(decimal hours) => CssPct(maxHours <= 0 ? 0 : Math.Round(hours / maxHours * 100m, 1));
@@ -59,6 +62,24 @@
         : (Model.Period == "month" || (d is not null && d.DailyTrend.Count > 14)
             ? "summary-trend-chart-dense"
             : "");
+    // Худшая бригада всегда внизу: меньше часов/нарушений — выше в списке.
+    var ranking = (d?.BrigadeRanking ?? []).ToList();
+    if (Model.Sort == "claims")
+    {
+        ranking = ranking
+            .OrderBy(x => x.ClaimCount)
+            .ThenBy(x => x.Score)
+            .ThenBy(x => x.BrigadeName)
+            .ToList();
+    }
+    else
+    {
+        ranking = ranking
+            .OrderBy(x => x.Score)
+            .ThenBy(x => x.ClaimCount)
+            .ThenBy(x => x.BrigadeName)
+            .ToList();
+    }
     var hoursByBrigade = (d?.BrigadeRanking ?? [])
         .OrderByDescending(x => x.TotalHours)
         .ThenBy(x => x.BrigadeName)
@@ -74,7 +95,8 @@
         ("from", Model.Period == "custom" ? Model.From?.ToString("yyyy-MM-dd") : null),
         ("to", Model.Period == "custom" ? Model.To?.ToString("yyyy-MM-dd") : null),
         ("year", Model.Period is "month" or "year" ? Model.Year?.ToString() : null),
-        ("month", Model.Period == "month" ? Model.Month?.ToString() : null));
+        ("month", Model.Period == "month" ? Model.Month?.ToString() : null),
+        ("sort", Model.Sort == "claims" ? "claims" : null));
 }
 
 <div class="brigade-rating-page">
@@ -104,13 +126,17 @@
             <a class="btn btn-sm @(Model.Period == "month" ? "btn-primary" : "btn-outline-secondary")" href="@Model.PeriodUrl("month")">Месяц</a>
             <a class="btn btn-sm @(Model.Period == "year" ? "btn-primary" : "btn-outline-secondary")" href="@Model.PeriodUrl("year")">Год</a>
             <a class="btn btn-sm @(Model.Period == "custom" ? "btn-primary" : "btn-outline-secondary")"
-               href="@UiHelpers.BuildUrl("/brigade-rating", ("period", "custom"), ("from", Model.From?.ToString("yyyy-MM-dd")), ("to", Model.To?.ToString("yyyy-MM-dd")))">Период</a>
+               href="@UiHelpers.BuildUrl("/brigade-rating", ("period", "custom"), ("from", Model.From?.ToString("yyyy-MM-dd")), ("to", Model.To?.ToString("yyyy-MM-dd")), ("sort", Model.Sort == "claims" ? "claims" : null))">Период</a>
         </div>
 
         @if (Model.Period == "month")
         {
             <form method="get" class="list-filters summary-period-picker mb-0">
                 <input type="hidden" name="period" value="month" />
+                @if (Model.Sort == "claims")
+                {
+                    <input type="hidden" name="sort" value="claims" />
+                }
                 <div class="filter-field filter-field-inline">
                     <label class="form-label" for="br-month">Месяц</label>
                     <select id="br-month" class="form-select" name="month" onchange="this.form.requestSubmit()">
@@ -135,6 +161,10 @@
         {
             <form method="get" class="list-filters summary-period-picker mb-0">
                 <input type="hidden" name="period" value="year" />
+                @if (Model.Sort == "claims")
+                {
+                    <input type="hidden" name="sort" value="claims" />
+                }
                 <div class="filter-field filter-field-inline">
                     <label class="form-label" for="br-year">Год</label>
                     <select id="br-year" class="form-select" name="year" onchange="this.form.requestSubmit()">
@@ -150,6 +180,10 @@
         {
             <form method="get" class="list-filters summary-period-picker mb-0">
                 <input type="hidden" name="period" value="custom" />
+                @if (Model.Sort == "claims")
+                {
+                    <input type="hidden" name="sort" value="claims" />
+                }
                 <div class="filter-field filter-field-inline">
                     <label class="form-label" for="br-from">С</label>
                     <input id="br-from" class="form-control" type="date" name="from" value="@Model.From?.ToString("yyyy-MM-dd")" />
@@ -237,6 +271,14 @@
                 <div class="summary-card-value">@d.InspectionCount</div>
             </article>
             <article class="summary-card summary-card-compact">
+                <div class="summary-card-label">ПДК</div>
+                <div class="summary-card-value">@d.PdkCount</div>
+            </article>
+            <article class="summary-card summary-card-compact">
+                <div class="summary-card-label">ОКН</div>
+                <div class="summary-card-value">@d.OknCount</div>
+            </article>
+            <article class="summary-card summary-card-compact">
                 <div class="summary-card-label">ППК / УПП</div>
                 <div class="summary-card-value">@d.PpkCount / @d.UppCount</div>
             </article>
@@ -248,15 +290,40 @@
         </section>
 
         <section class="entity-panel mb-3">
-            <h2 class="section-title">Рейтинг бригад</h2>
-            @if (d.BrigadeRanking.Count == 0)
+            <div class="brigade-rank-panel-head">
+                <h2 class="section-title mb-0">Рейтинг бригад</h2>
+                <form method="get" class="list-filters mb-0">
+                    <input type="hidden" name="period" value="@Model.Period" />
+                    @if (Model.Period == "custom")
+                    {
+                        <input type="hidden" name="from" value="@Model.From?.ToString("yyyy-MM-dd")" />
+                        <input type="hidden" name="to" value="@Model.To?.ToString("yyyy-MM-dd")" />
+                    }
+                    @if (Model.Period is "month" or "year")
+                    {
+                        <input type="hidden" name="year" value="@Model.Year" />
+                    }
+                    @if (Model.Period == "month")
+                    {
+                        <input type="hidden" name="month" value="@Model.Month" />
+                    }
+                    <div class="filter-field filter-field-inline">
+                        <label class="form-label" for="br-sort">Сортировка</label>
+                        <select id="br-sort" class="form-select" name="sort" onchange="this.form.requestSubmit()">
+                            <option value="hours" selected="@(Model.Sort != "claims")">По часам простоя</option>
+                            <option value="claims" selected="@(Model.Sort == "claims")">По количеству нарушений</option>
+                        </select>
+                    </div>
+                </form>
+            </div>
+            @if (ranking.Count == 0)
             {
                 <p class="text-muted mb-0">Нет данных за период.</p>
             }
             else
             {
                 <ol class="brigade-rank-list">
-                    @foreach (var row in d.BrigadeRanking)
+                    @foreach (var row in ranking)
                     {
                         <li class="brigade-rank-item">
                             <div class="brigade-rank-head">
@@ -267,18 +334,28 @@
                                        ("from", Model.Period == "custom" ? Model.From?.ToString("yyyy-MM-dd") : null),
                                        ("to", Model.Period == "custom" ? Model.To?.ToString("yyyy-MM-dd") : null),
                                        ("year", Model.Period is "month" or "year" ? Model.Year?.ToString() : null),
-                                       ("month", Model.Period == "month" ? Model.Month?.ToString() : null))">
+                                       ("month", Model.Period == "month" ? Model.Month?.ToString() : null),
+                                       ("sort", Model.Sort == "claims" ? "claims" : null))">
                                     @row.BrigadeName
                                 </a>
                                 <span class="text-muted">@row.MasterName</span>
                                 <span class="brigade-rank-meta" title="Проверки · нарушения устранено/всего · ППК/УПП · остановки (часы) · штрафы (часы)">@row.InspectionCount пр. · @row.ResolvedClaimCount/@row.ClaimCount устр. · @row.PpkCount/@row.UppCount ппк/упп · @row.StoppageCount ост. (@row.TotalHours.ToString("0.##") ч) · @row.PenaltyCount штраф. (@row.PenaltyHours.ToString("0.##") ч)</span>
                             </div>
-                            <div class="brigade-rank-bar-track" aria-hidden="true">
-                                <div class="brigade-rank-bar" style="width:@BarWidth(row.Score)"></div>
+                            <div class="brigade-dual-bars" aria-hidden="true">
+                                <div class="brigade-rank-bar-track" title="Часы простоя">
+                                    <div class="brigade-rank-bar" style="width:@BarWidth(row.Score)"></div>
+                                </div>
+                                <div class="brigade-rank-bar-track" title="Количество нарушений">
+                                    <div class="brigade-metric-bar brigade-rank-bar-claims" style="width:@ClaimBar(row.ClaimCount)"></div>
+                                </div>
                             </div>
                         </li>
                     }
                 </ol>
+                <div class="summary-trend-legend mt-2">
+                    <span><i class="summary-trend-swatch brigade-swatch-rank-hours"></i>Часы простоя</span>
+                    <span><i class="summary-trend-swatch brigade-swatch-rank-claims"></i>Нарушения</span>
+                </div>
             }
         </section>
 
@@ -311,11 +388,40 @@
                 <p class="text-muted small mb-2">Остановки — галочка на пункте; проверки/ППК — дата устранения; сводка СВ — пока всегда «неустранено».</p>
                 <div class="brigade-resolution-pie" style="@($"background: conic-gradient(#2f8f5b 0% {CssPct(claimResolvedPct)}, #c45c26 {CssPct(claimResolvedPct)} 100%);")" role="img" aria-label="Устранение нарушений"></div>
                 <div class="summary-trend-legend mt-2">
-                    <span>устр. @d.ResolvedClaimCount (@claimResolvedPct.ToString("0.#")%)</span>
-                    <span>неустр. @d.UnresolvedClaimCount</span>
+                    <span><i class="summary-trend-swatch brigade-swatch-resolved"></i>устр. @d.ResolvedClaimCount (@claimResolvedPct.ToString("0.#")%)</span>
+                    <span><i class="summary-trend-swatch brigade-swatch-open"></i>неустр. @d.UnresolvedClaimCount</span>
                 </div>
             </section>
         </div>
+
+        @* График смешанный: остановки/часы только из остановок, нарушения — ClaimCount. *@
+        @if (d.DailyTrend.Count > 0)
+        {
+            <section class="entity-panel summary-trend-panel mb-3">
+                <h2 class="section-title">Динамика за период</h2>
+                <p class="text-muted small mb-2">Остановки и часы — только остановки. Нарушения — пункты остановок, проверки/ППК и сводка СВ. У каждого ряда своя шкала.</p>
+                <div class="summary-trend-chart brigade-trend-chart @trendClass">
+                    @foreach (var point in d.DailyTrend)
+                    {
+                        <div class="summary-trend-column" title="@point.Label: ост. @point.StoppageCount, @point.Hours.ToString("0.##") ч, нарушений @point.ClaimCount, пунктов ост. @point.RemarkCount (неустр. @point.UnresolvedRemarkCount)">
+                            <div class="summary-trend-bars">
+                                <span class="summary-trend-bar brigade-trend-stops" style="height: @TrendH(point.StoppageCount, maxTrendStops)"></span>
+                                <span class="summary-trend-bar brigade-trend-hours" style="height: @TrendH(point.Hours, maxTrendHours)"></span>
+                                <span class="summary-trend-bar brigade-trend-claims" style="height: @TrendH(point.ClaimCount, maxTrendClaims)"></span>
+                            </div>
+                            <div class="summary-trend-label-wrap">
+                                <span class="summary-trend-label">@point.Label</span>
+                            </div>
+                        </div>
+                    }
+                </div>
+                <div class="summary-trend-legend">
+                    <span><i class="summary-trend-swatch brigade-swatch-stops"></i>Остановки</span>
+                    <span><i class="summary-trend-swatch brigade-swatch-hours"></i>Часы</span>
+                    <span><i class="summary-trend-swatch brigade-swatch-claims"></i>Нарушения</span>
+                </div>
+            </section>
+        }
 
         <h2 class="section-title mb-2">Остановки</h2>
         <p class="text-muted small mb-3">Только данные остановок — без смешивания с проверками/ППК.</p>
@@ -497,31 +603,6 @@
                 }
             </section>
         </div>
-
-        @if (d.DailyTrend.Count > 0)
-        {
-            <section class="entity-panel summary-trend-panel mb-3">
-                <h2 class="section-title">Динамика за период</h2>
-                <div class="summary-trend-chart @trendClass">
-                    @foreach (var point in d.DailyTrend)
-                    {
-                        <div class="summary-trend-column" title="@point.Label: ост. @point.StoppageCount, @point.Hours.ToString("0.##") ч, пунктов @point.RemarkCount (неустр. @point.UnresolvedRemarkCount)">
-                            <div class="summary-trend-bars">
-                                <span class="summary-trend-bar brigade-trend-stops" style="height: @TrendH(point.StoppageCount, maxTrendStops)"></span>
-                                <span class="summary-trend-bar brigade-trend-hours" style="height: @TrendH(point.Hours, maxTrendHours)"></span>
-                            </div>
-                            <div class="summary-trend-label-wrap">
-                                <span class="summary-trend-label">@point.Label</span>
-                            </div>
-                        </div>
-                    }
-                </div>
-                <div class="summary-trend-legend">
-                    <span><i class="summary-trend-swatch brigade-swatch-stops"></i>Остановки</span>
-                    <span><i class="summary-trend-swatch brigade-swatch-hours"></i>Часы</span>
-                </div>
-            </section>
-        }
 
     }
 </div>

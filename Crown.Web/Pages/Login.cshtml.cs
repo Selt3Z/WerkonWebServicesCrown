@@ -20,10 +20,11 @@ public sealed class LoginModel(CrownApiClient api) : PageModel
 
     public async Task<IActionResult> OnGetAsync()
     {
-        // Уже вошли — на главную/returnUrl.
-        if (await api.GetCurrentUserAsync(HttpContext.RequestAborted) is not null)
+        // Уже вошли — на главную/returnUrl. Учётка test сразу на экран теста.
+        var current = await api.GetCurrentUserAsync(HttpContext.RequestAborted);
+        if (current is not null)
         {
-            return LocalRedirect(SafeReturnUrl());
+            return LocalRedirect(SafeReturnUrl(current));
         }
 
         return Page();
@@ -46,8 +47,12 @@ public sealed class LoginModel(CrownApiClient api) : PageModel
         }
 
         // Set-Cookie от API уже скопирован в ответ браузеру внутри LoginAsync.
-        await SyncThemeCookieAsync();
-        return LocalRedirect(SafeReturnUrl());
+        if (outcome.User?.Roles.Contains(AppRoles.Candidate) != true)
+        {
+            await SyncThemeCookieAsync();
+        }
+
+        return LocalRedirect(SafeReturnUrl(outcome.User));
     }
 
     private async Task SyncThemeCookieAsync()
@@ -69,7 +74,17 @@ public sealed class LoginModel(CrownApiClient api) : PageModel
             });
     }
 
-    /// <summary>Защита от open redirect: только локальные пути.</summary>
-    private string SafeReturnUrl() =>
-        !string.IsNullOrWhiteSpace(ReturnUrl) && Url.IsLocalUrl(ReturnUrl) ? ReturnUrl : "/";
+    /// <summary>Защита от open redirect: только локальные пути. Test не пускаем дальше /pbiot.</summary>
+    private string SafeReturnUrl(CurrentUserResponse? user = null)
+    {
+        if (user?.Roles.Contains(AppRoles.Candidate) == true)
+        {
+            return LocalUrl.IsLocal(ReturnUrl)
+                && ReturnUrl!.StartsWith("/pbiot", StringComparison.OrdinalIgnoreCase)
+                ? ReturnUrl
+                : "/pbiot";
+        }
+
+        return LocalUrl.IsLocal(ReturnUrl) ? ReturnUrl! : "/";
+    }
 }

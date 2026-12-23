@@ -125,6 +125,21 @@
                 <div class="form-text">Полуоткрытые интервалы [начало, конец). Срочные заявки не ограничиваются.</div>
             </div>
 
+            <div class="settings-field">
+                <label class="form-label" asp-for="Input.RequestIgnoreCheckMinutes">Проверка заявки без внимания, минут</label>
+                <input class="form-control" type="number" min="0" max="10080" asp-for="Input.RequestIgnoreCheckMinutes" />
+                <div class="form-text">
+                    Через сколько минут после подачи (красный светофор) уходит письмо, если заявку не открыли.
+                    Если ознакомились, но в работу не взяли — ещё одно письмо через столько же минут. 0 — не проверять.
+                </div>
+            </div>
+
+            <div class="settings-field">
+                <label class="form-label" asp-for="Input.RequestIgnoreCheckIntervalMinutes">Интервал проверки, минут</label>
+                <input class="form-control" type="number" min="1" max="60" asp-for="Input.RequestIgnoreCheckIntervalMinutes" />
+                <div class="form-text">Как часто сервер смотрит заявки без внимания. По умолчанию 5.</div>
+            </div>
+
             <div class="settings-field settings-field-check" id="brand-logo-field">
                 <div class="form-check">
                     <input class="form-check-input" type="radio" name="Input.BrandLogoMode" id="logo-standard"
@@ -165,6 +180,13 @@
     <div class="d-flex flex-wrap gap-2">
         <a class="btn btn-outline-secondary" href="/settings/department-permissions">Права подразделений</a>
         <a class="btn btn-outline-secondary" href="/settings/documentation-access">Доступ к документации</a>
+    </div>
+</section>
+
+<section class="entity-panel mt-4">
+    <div class="d-flex flex-wrap gap-2">
+        <a class="btn btn-outline-secondary" href="/settings/mail">Настройки почты</a>
+        <a class="btn btn-outline-secondary" href="/settings/pbiot">Тестирование ПБиОТ</a>
     </div>
 </section>
 

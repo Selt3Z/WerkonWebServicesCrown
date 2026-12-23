@@ -1,10 +1,12 @@
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Crown.Contracts.Common;
 using Crown.Contracts.SpecialVehicles;
 using Crown.Domain.Entities;
 using Crown.Infrastructure.Api;
+using Crown.Infrastructure.Authorization;
 using Crown.Infrastructure.Identity;
 using Crown.Infrastructure.Persistence;
 
@@ -16,10 +18,12 @@ namespace Crown.Features.SpecialVehicles;
 public sealed class SpecialVehiclesController : ControllerBase
 {
     private readonly AppDbContext _db;
+    private readonly UserManager<ApplicationUser> _users;
 
-    public SpecialVehiclesController(AppDbContext db)
+    public SpecialVehiclesController(AppDbContext db, UserManager<ApplicationUser> users)
     {
         _db = db;
+        _users = users;
     }
 
     [HttpGet]
@@ -32,6 +36,11 @@ public sealed class SpecialVehiclesController : ControllerBase
         [FromQuery] int? take = null,
         CancellationToken cancellationToken = default)
     {
+        if (!await UserPermission.CanReadSpecialVehiclesAsync(User, _users))
+        {
+            return Forbid();
+        }
+
         var query = _db.SpecialVehicleUnits.AsNoTracking().AsQueryable();
         if (activeOnly)
         {
@@ -103,6 +112,11 @@ public sealed class SpecialVehiclesController : ControllerBase
         Guid id,
         CancellationToken cancellationToken)
     {
+        if (!await UserPermission.CanReadSpecialVehiclesAsync(User, _users))
+        {
+            return Forbid();
+        }
+
         var unit = await _db.SpecialVehicleUnits.AsNoTracking()
             .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
         return unit is null ? NotFound() : Ok(Map(unit));

@@ -285,7 +285,7 @@ public sealed class DocumentationController : ControllerBase
         CancellationToken cancellationToken)
     {
         var rows = await _users.Users.AsNoTracking()
-            .Where(x => x.IsActive)
+            .Where(x => x.IsActive && x.UserName != Crown.Infrastructure.Pbiot.PbiotAccount.UserName)
             .OrderBy(x => x.DisplayName)
             .ThenBy(x => x.UserName)
             .Select(x => new
@@ -1218,9 +1218,7 @@ public sealed class DocumentationController : ControllerBase
             LibraryId = libraryId,
             FolderId = folderId,
             FileName = Path.GetFileName(file.FileName),
-            ContentType = string.IsNullOrWhiteSpace(file.ContentType)
-                ? "application/octet-stream"
-                : file.ContentType,
+            ContentType = AttachmentDownload.ResolveContentType(file.FileName),
             SizeBytes = size,
             StoragePath = relative,
             UploadedAt = DateTimeOffset.UtcNow,
@@ -1258,12 +1256,13 @@ public sealed class DocumentationController : ControllerBase
             return NotFound();
         }
 
-        if (inline)
+        var contentType = AttachmentDownload.ResolveContentType(file.FileName);
+        if (inline && AttachmentDownload.CanServeInline(file.FileName))
         {
-            return PhysicalFile(path, file.ContentType);
+            return PhysicalFile(path, contentType);
         }
 
-        return PhysicalFile(path, file.ContentType, file.FileName);
+        return PhysicalFile(path, contentType, file.FileName);
     }
 
     [HttpGet("files/{fileId:guid}/preview")]

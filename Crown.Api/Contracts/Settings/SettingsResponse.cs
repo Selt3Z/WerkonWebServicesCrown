@@ -60,4 +60,10 @@ public sealed class SettingsResponse
 
     /// <summary>Вечер: конец окна (не включая).</summary>
     public string BrigadeEveningWindowEnd { get; set; } = "18:00";
+
+    /// <summary>Через сколько минут проверять заявку без внимания. 0 — не проверять.</summary>
+    public int RequestIgnoreCheckMinutes { get; set; } = 120;
+
+    /// <summary>Как часто фоновая проверка запускается, минут.</summary>
+    public int RequestIgnoreCheckIntervalMinutes { get; set; } = 5;
 }

@@ -453,7 +453,7 @@
             <label class="form-label mb-0">
                 <span class="form-label-line">
                     <span class="@Hid("stoppage")" data-mode="stoppage">Пункты по акту</span><span class="@Hid("inspection")" data-mode="inspection">Нарушения</span>
-                    <span class="crown-req">*</span>
+                    <span class="crown-req @Hid("stoppage")" data-mode="stoppage">*</span>
                 </span>
             </label>
             <div class="d-flex gap-2">
@@ -751,7 +751,8 @@
         const picker = row.querySelector('.remark-picker');
         if (picker) window.CrownCatalogPicker.mount(picker, { items: actItems, searchUrl: actSearchUrl });
         row.querySelector('.remark-remove')?.addEventListener('click', () => {
-            if (list.querySelectorAll('.brigade-remark-editor-row').length <= 1) return;
+            // У проверки можно убрать все строки — факт осмотра остаётся; у остановки нужен хотя бы один пункт.
+            if (currentMode() === 'stoppage' && list.querySelectorAll('.brigade-remark-editor-row').length <= 1) return;
             row.remove();
             reindex();
         });
@@ -807,8 +808,8 @@
             const text = row.querySelector('.remark-text')?.value.trim() || '';
             return !!id || text !== '';
         });
-        if (!hasRemark) {
-            return mode === 'inspection' ? 'Добавьте хотя бы одно нарушение.' : 'Добавьте хотя бы один пункт акта.';
+        if (!hasRemark && mode !== 'inspection') {
+            return 'Добавьте хотя бы один пункт акта.';
         }
         if (mode === 'inspection' && $('checker-dept').value === ADD_CUSTOMER
             && $('checker-customer-name').value.trim() === '') {

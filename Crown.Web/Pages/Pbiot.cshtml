@@ -1,0 +1,46 @@
+@page "/pbiot"
+@model PbiotModel
+@{
+    ViewData["Title"] = "Тестирование ПБиОТ";
+    Layout = "_PbiotLayout";
+}
+
+<section class="pbiot-card">
+    <h1 class="section-title">Тестирование ПБиОТ</h1>
+    <p class="pbiot-lead">
+        На тест даётся <strong>@Model.Info.DurationMinutes мин.</strong>. Допустимо ошибок: <strong>@Model.Info.MaxErrors</strong>.
+        Кружок — один верный вариант, квадратики — несколько.
+    </p>
+
+    @if (!string.IsNullOrEmpty(Model.Error))
+    {
+        <div class="alert alert-danger">@Model.Error</div>
+    }
+
+    <form method="post" autocomplete="off">
+        <div class="mb-2">
+            <label class="form-label" for="pbiot-name">ФИО</label>
+            <input class="form-control" id="pbiot-name" name="Input.FullName" value="@Model.Input.FullName"
+                   maxlength="150" required />
+        </div>
+        <div class="mb-2">
+            <label class="form-label" for="pbiot-birth">Дата рождения</label>
+            <input class="form-control" type="date" id="pbiot-birth" name="Input.BirthDate"
+                   value="@Model.Input.BirthDate?.ToString("yyyy-MM-dd")" required />
+        </div>
+        <div class="mb-3">
+            <label class="form-label" for="pbiot-position">Должность</label>
+            <select class="form-select" id="pbiot-position" name="Input.Position" required>
+                <option value="">Выберите должность</option>
+                @foreach (var position in Model.Info.Positions)
+                {
+                    <option value="@position" selected="@(position == Model.Input.Position)">@position</option>
+                }
+            </select>
+        </div>
+        <div class="d-flex gap-2 flex-wrap justify-content-between">
+            <button type="submit" class="btn btn-primary">Начать тестирование</button>
+            <a class="btn btn-outline-secondary" href="/pbiot/journal">Журнал</a>
+        </div>
+    </form>
+</section>

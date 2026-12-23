@@ -1,0 +1,51 @@
+@page "/settings/mail"
+@model SettingsMailModel
+@{
+    ViewData["Title"] = "Настройки почты";
+}
+
+<h1 class="section-title">Настройки почты</h1>
+
+@if (!string.IsNullOrEmpty(Model.Error))
+{
+    <div class="alert alert-danger">@Model.Error</div>
+}
+
+<form method="post" class="form-panel crown-form">
+    <div class="mb-2">
+        <label class="form-label" asp-for="Input.Host">SMTP-сервер</label>
+        <input class="form-control" asp-for="Input.Host" autocomplete="off" placeholder="smtp.yandex.ru" />
+    </div>
+    <div class="mb-2">
+        <label class="form-label" asp-for="Input.Port">Порт</label>
+        <input class="form-control" type="number" min="1" max="65535" asp-for="Input.Port" />
+        <div class="form-text">Обычно 465 (SSL) или 587 (STARTTLS).</div>
+    </div>
+    <div class="mb-2 form-check">
+        <input class="form-check-input" type="checkbox" asp-for="Input.UseSsl" id="smtp-ssl" />
+        <label class="form-check-label" for="smtp-ssl" asp-for="Input.UseSsl">SSL/TLS</label>
+    </div>
+    <div class="mb-2">
+        <label class="form-label" asp-for="Input.User">Логин</label>
+        <input class="form-control" asp-for="Input.User" autocomplete="off" />
+    </div>
+    <div class="mb-2">
+        <label class="form-label" asp-for="Input.From">Адрес отправителя</label>
+        <input class="form-control" asp-for="Input.From" autocomplete="off" />
+        <div class="form-text">Если пусто — берём логин.</div>
+    </div>
+    <div class="mb-2">
+        <label class="form-label" asp-for="Password">Пароль</label>
+        <input class="form-control" type="password" asp-for="Password" autocomplete="new-password" />
+        <div class="form-text">
+            @(Model.PasswordSet
+                ? "Пароль задан. Оставьте пустым, если менять не нужно. В открытую не показывается, пишется в .env."
+                : "Пароль приложения почтового ящика. Сохраняется в .env и в открытую не показывается.")
+        </div>
+    </div>
+
+    <div class="crown-form-actions">
+        <button type="submit" class="btn btn-primary">Сохранить</button>
+        <a class="btn btn-secondary" href="/settings">Назад</a>
+    </div>
+</form>

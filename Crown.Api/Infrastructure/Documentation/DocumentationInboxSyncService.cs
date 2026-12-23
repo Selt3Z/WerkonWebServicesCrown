@@ -290,7 +290,7 @@ public sealed class DocumentationInboxSyncService
                         stream,
                         cancellationToken);
 
-                    var contentType = GuessContentType(absolutePath);
+                    var contentType = AttachmentDownload.ResolveContentType(Path.GetFileName(absolutePath));
                     if (existing is not null)
                     {
                         _storage.DeleteIfExists(existing.StoragePath);
@@ -462,7 +462,8 @@ public sealed class DocumentationInboxSyncService
             var name = Path.GetFileName(file);
             if (name.StartsWith(".", StringComparison.Ordinal)
                 || name.Equals("README.txt", StringComparison.OrdinalIgnoreCase)
-                || name.Equals("README.md", StringComparison.OrdinalIgnoreCase))
+                || name.Equals("README.md", StringComparison.OrdinalIgnoreCase)
+                || IsReparsePoint(file))
             {
                 continue;
             }
@@ -474,7 +475,9 @@ public sealed class DocumentationInboxSyncService
         foreach (var dir in Directory.EnumerateDirectories(currentDir))
         {
             var name = Path.GetFileName(dir);
-            if (ReservedDirNames.Contains(name) || name.StartsWith(".", StringComparison.Ordinal))
+            if (ReservedDirNames.Contains(name)
+                || name.StartsWith(".", StringComparison.Ordinal)
+                || IsReparsePoint(dir))
             {
                 continue;
             }
@@ -536,6 +539,18 @@ public sealed class DocumentationInboxSyncService
             }
 
             break;
+        }
+    }
+
+    private static bool IsReparsePoint(string path)
+    {
+        try
+        {
+            return File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint);
+        }
+        catch (IOException)
+        {
+            return true;
         }
     }
 

@@ -90,7 +90,9 @@ public sealed class SettingsModel(CrownApiClient api, AppTime appTime) : PageMod
                 BrigadeMorningWindowStart = Input.BrigadeMorningWindowStart,
                 BrigadeMorningWindowEnd = Input.BrigadeMorningWindowEnd,
                 BrigadeEveningWindowStart = Input.BrigadeEveningWindowStart,
-                BrigadeEveningWindowEnd = Input.BrigadeEveningWindowEnd
+                BrigadeEveningWindowEnd = Input.BrigadeEveningWindowEnd,
+                RequestIgnoreCheckMinutes = Input.RequestIgnoreCheckMinutes,
+                RequestIgnoreCheckIntervalMinutes = Input.RequestIgnoreCheckIntervalMinutes
             },
             HttpContext.RequestAborted);
 

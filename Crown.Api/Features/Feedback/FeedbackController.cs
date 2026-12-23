@@ -216,9 +216,7 @@ public sealed class FeedbackController(
             Id = Guid.NewGuid(),
             FeedbackReportId = id,
             FileName = Path.GetFileName(file.FileName),
-            ContentType = string.IsNullOrWhiteSpace(file.ContentType)
-                ? "application/octet-stream"
-                : file.ContentType,
+            ContentType = AttachmentDownload.ResolveContentType(file.FileName),
             SizeBytes = size,
             StoragePath = relative,
             UploadedAt = DateTimeOffset.UtcNow,
@@ -589,7 +587,10 @@ public sealed class FeedbackController(
             return NotFound();
         }
 
-        return PhysicalFile(path, attachment.ContentType, attachment.FileName);
+        return PhysicalFile(
+            path,
+            AttachmentDownload.ResolveContentType(attachment.FileName),
+            attachment.FileName);
     }
 
     private static FeedbackDetailResponse MapDetail(FeedbackReport entity) => new()

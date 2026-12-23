@@ -2,7 +2,7 @@ namespace Crown.Domain.Entities;
 
 /// <summary>
 /// Визит супервайзера (строка сводки). Бригада = пользователь роли Brigade.
-/// Нарушения — дочерние <see cref="SupervisorViolation"/> (вид → справочник пунктов акта).
+/// Нарушения — дочерние <see cref="SupervisorViolation"/> (вид → справочник пунктов акта); список может быть пустым.
 /// </summary>
 public sealed class SupervisorVisit
 {

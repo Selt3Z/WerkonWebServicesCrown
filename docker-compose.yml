@@ -63,6 +63,13 @@ services:
       HostOps__NetplanFilePath: ${UPDATE_NETPLAN_FILE:-/etc/netplan/00-installer-config.yaml}
       Support__WebhookUrl: ${SUPPORT_WEBHOOK_URL:-}
       Support__TelegramChatId: ${SUPPORT_TELEGRAM_CHAT_ID:-}
+      # SMTP оповещений: UI пишет SMTP_* в .env; пароль в контейнер только отсюда, GET его не отдаёт.
+      Smtp__Host: ${SMTP_HOST:-}
+      Smtp__Port: ${SMTP_PORT:-465}
+      Smtp__UseSsl: ${SMTP_USE_SSL:-true}
+      Smtp__User: ${SMTP_USER:-}
+      Smtp__From: ${SMTP_FROM:-}
+      Smtp__Password: ${SMTP_PASSWORD:-}
       GIT_TERMINAL_PROMPT: "0"
     volumes:
       # ./backups — общий каталог с сервисом backup.

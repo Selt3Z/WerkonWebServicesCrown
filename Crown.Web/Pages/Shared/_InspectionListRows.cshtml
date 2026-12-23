@@ -18,9 +18,16 @@
             <td>@BrigadeRatingInspectionsModel.OutcomeLabel(i.Outcome)</td>
             <td>@BrigadeRatingInspectionsModel.Dash(i.Well)</td>
             <td class="inspection-remarks">
-                @foreach (var t in i.RemarkTexts)
+                @if (i.RemarkTexts.Count == 0)
                 {
-                    <div class="inspection-remark-line">@t</div>
+                    <span class="text-muted">без нарушений</span>
+                }
+                else
+                {
+                    @foreach (var t in i.RemarkTexts)
+                    {
+                        <div class="inspection-remark-line">@t</div>
+                    }
                 }
             </td>
             <td>@BrigadeRatingInspectionsModel.Dash(i.CheckerPosition)</td>
@@ -65,9 +72,16 @@
             <td>@BrigadeRatingInspectionsModel.Dash(i.MasterName)</td>
             <td>@BrigadeRatingInspectionsModel.Dash(i.Well)</td>
             <td class="inspection-remarks">
-                @foreach (var t in i.RemarkTexts)
+                @if (i.RemarkTexts.Count == 0)
                 {
-                    <div class="inspection-remark-line">@t</div>
+                    <span class="text-muted">без нарушений</span>
+                }
+                else
+                {
+                    @foreach (var t in i.RemarkTexts)
+                    {
+                        <div class="inspection-remark-line">@t</div>
+                    }
                 }
             </td>
             <td>@BrigadeRatingInspectionsModel.Dash(i.CheckerPosition)</td>

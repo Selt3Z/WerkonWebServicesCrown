@@ -7,6 +7,7 @@ using Crown.Contracts.Equipment;
 using Crown.Contracts.Import;
 using Crown.Domain.Entities;
 using Crown.Infrastructure.Api;
+using Crown.Infrastructure.Authorization;
 using Crown.Infrastructure.Identity;
 using Crown.Infrastructure.Import;
 using Crown.Infrastructure.Persistence;
@@ -42,6 +43,11 @@ public sealed class EquipmentController : ControllerBase
         [FromQuery] int? take = null,
         CancellationToken cancellationToken = default)
     {
+        if (!await UserPermission.CanReadEquipmentCatalogAsync(User, _users))
+        {
+            return Forbid();
+        }
+
         var query = includeArchived
             ? _db.EquipmentAssets.IgnoreQueryFilters().AsNoTracking()
             : _db.EquipmentAssets.AsNoTracking();
@@ -105,6 +111,11 @@ public sealed class EquipmentController : ControllerBase
     [HttpGet("location-options")]
     public async Task<ActionResult<List<EquipmentLocationOptionResponse>>> GetLocationOptions()
     {
+        if (!await UserPermission.CanReadEquipmentCatalogAsync(User, _users))
+        {
+            return Forbid();
+        }
+
         var users = await _users.GetUsersInRoleAsync(AppRoles.Department);
         var items = users
             .Where(x => x.IsActive)
@@ -124,6 +135,11 @@ public sealed class EquipmentController : ControllerBase
         Guid id,
         CancellationToken cancellationToken)
     {
+        if (!await UserPermission.CanReadEquipmentCatalogAsync(User, _users))
+        {
+            return Forbid();
+        }
+
         var asset = await _db.EquipmentAssets
             .IgnoreQueryFilters()
             .AsNoTracking()

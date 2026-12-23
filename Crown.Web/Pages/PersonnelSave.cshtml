@@ -52,11 +52,8 @@
             <input class="form-control" asp-for="Input.Position" maxlength="200" placeholder="напр. Мастер" />
         </div>
 
-        <div class="mb-3 form-check">
-            <input class="form-check-input" type="checkbox" asp-for="Input.IsActive" />
-            <label class="form-check-label" asp-for="Input.IsActive">Активен</label>
-        </div>
-
+        @* API по-прежнему ждёт IsActive; без hidden bool на POST станет false. *@
+        <input type="hidden" asp-for="Input.IsActive" />
         <input type="hidden" asp-for="From" />
         <div class="crown-form-actions">
             <button type="submit" class="btn btn-save btn-lg">СОХРАНИТЬ</button>

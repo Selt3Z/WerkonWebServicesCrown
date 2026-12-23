@@ -9,6 +9,7 @@ public static class AppRoles
     public const string Department = "Department";
     public const string Customer = "Customer";
     public const string Brigade = "Brigade";
+    public const string Candidate = "Candidate";
 
     /// <summary>Админ или диспетчер — ведут заявки, оборудование, каталог, журнал.</summary>
     public const string Staff = Administrator + "," + Dispatcher;
@@ -27,6 +28,7 @@ public static class AppRoles
         Department => "Подразделение",
         Customer => "Заказчик",
         Brigade => "Бригада",
+        Candidate => "Тестирование",
         "Initiator" => "Подразделение",
         _ => role ?? string.Empty
     };
@@ -475,7 +477,15 @@ public sealed class UserListItem
     public string? BrigadeWorkshop { get; set; }
     public string Role { get; set; } = string.Empty;
     public bool IsActive { get; set; } = true;
+    public string? Email { get; set; }
+    public Guid? IgnoreNotifyUserId { get; set; }
     public DateTime? LastActivityAtUtc { get; set; }
+}
+
+public sealed class DepartmentOption
+{
+    public Guid Id { get; set; }
+    public string DisplayName { get; set; } = string.Empty;
 }
 
 public sealed class DocumentationLibrary
@@ -980,6 +990,8 @@ public sealed class BrigadeRatingDashboard
     public int InspectionCount { get; set; }
     public int PpkCount { get; set; }
     public int UppCount { get; set; }
+    public int PdkCount { get; set; }
+    public int OknCount { get; set; }
     public BrigadeRatingPeriodComparison PeriodComparison { get; set; } = new();
     public List<BrigadeDailyTrendPoint> DailyTrend { get; set; } = [];
     public List<StopperTopItem> TopStoppers { get; set; } = [];
@@ -1017,6 +1029,9 @@ public sealed class BrigadeDailyTrendPoint
     public decimal Hours { get; set; }
     public int RemarkCount { get; set; }
     public int UnresolvedRemarkCount { get; set; }
+
+    /// <summary>Нарушения в бакете: пункты остановок + проверки/ППК + сводка СВ.</summary>
+    public int ClaimCount { get; set; }
 }
 
 public sealed class StopperTopItem
@@ -1279,6 +1294,8 @@ public sealed class SaveUserRequest
     public string? BrigadeWorkshop { get; set; }
     public string Role { get; set; } = string.Empty;
     public bool IsActive { get; set; } = true;
+    public string? Email { get; set; }
+    public Guid? IgnoreNotifyUserId { get; set; }
 }
 
 public sealed class FeedbackListItem
@@ -1371,6 +1388,8 @@ public sealed class SettingsResponse
     public string BrigadeMorningWindowEnd { get; set; } = "07:00";
     public string BrigadeEveningWindowStart { get; set; } = "15:00";
     public string BrigadeEveningWindowEnd { get; set; } = "18:00";
+    public int RequestIgnoreCheckMinutes { get; set; } = 120;
+    public int RequestIgnoreCheckIntervalMinutes { get; set; } = 5;
 }
 
 public sealed class UpdateSettingsRequest
@@ -1390,6 +1409,28 @@ public sealed class UpdateSettingsRequest
     public string? BrigadeMorningWindowEnd { get; set; }
     public string? BrigadeEveningWindowStart { get; set; }
     public string? BrigadeEveningWindowEnd { get; set; }
+    public int? RequestIgnoreCheckMinutes { get; set; }
+    public int? RequestIgnoreCheckIntervalMinutes { get; set; }
+}
+
+public sealed class SmtpSettingsResponse
+{
+    public string Host { get; set; } = string.Empty;
+    public int Port { get; set; } = 465;
+    public bool UseSsl { get; set; } = true;
+    public string User { get; set; } = string.Empty;
+    public string From { get; set; } = string.Empty;
+    public bool PasswordSet { get; set; }
+}
+
+public sealed class UpdateSmtpSettingsRequest
+{
+    public string? Host { get; set; }
+    public int? Port { get; set; }
+    public bool? UseSsl { get; set; }
+    public string? User { get; set; }
+    public string? From { get; set; }
+    public string? Password { get; set; }
 }
 
 public sealed class UploadOrganizationLogoRequest
@@ -1758,4 +1799,118 @@ public sealed class ReturnVehicleTripRequest
     public int? OdometerEnd { get; set; }
     public decimal? FuelEnd { get; set; }
     public string? Note { get; set; }
+}
+
+public sealed class PbiotSettingsResponse
+{
+    public string UserName { get; set; } = "test";
+    public bool PasswordSet { get; set; }
+    public int QuestionCount { get; set; }
+    public int DurationMinutes { get; set; }
+}
+
+public sealed class UpdatePbiotDurationRequest
+{
+    public int? DurationMinutes { get; set; }
+}
+
+public sealed class PbiotQuestionImportRequest
+{
+    public string FileBase64 { get; set; } = string.Empty;
+    public bool IsJson { get; set; }
+    public int? QuestionColumn { get; set; }
+    public int? IdColumn { get; set; }
+    public int? CorrectColumn { get; set; }
+    public List<int?> OptionColumns { get; set; } = [];
+}
+
+public sealed class PbiotQuestionImportCommitResponse
+{
+    public int QuestionCount { get; set; }
+}
+
+public sealed class UpdatePbiotPasswordRequest
+{
+    public string? Password { get; set; }
+    public string? ConfirmPassword { get; set; }
+}
+
+public sealed class PbiotQuizResponse
+{
+    public string Title { get; set; } = string.Empty;
+    public DateTimeOffset StartedAtUtc { get; set; }
+    public int RemainingSeconds { get; set; }
+    public List<PbiotQuestionResponse> Questions { get; set; } = [];
+}
+
+public sealed class PbiotQuestionResponse
+{
+    public string Id { get; set; } = string.Empty;
+    public string Text { get; set; } = string.Empty;
+    public bool IsText { get; set; }
+    public bool IsMultiple { get; set; }
+    public List<PbiotOptionResponse> Options { get; set; } = [];
+}
+
+public sealed class PbiotOptionResponse
+{
+    public string Id { get; set; } = string.Empty;
+    public string Text { get; set; } = string.Empty;
+}
+
+public sealed class PbiotSubmitRequest
+{
+    public Dictionary<string, string> Answers { get; set; } = new(StringComparer.Ordinal);
+}
+
+public sealed class PbiotResultResponse
+{
+    public DateTimeOffset StartedAtUtc { get; set; }
+    public DateTimeOffset FinishedAtUtc { get; set; }
+    public int CorrectCount { get; set; }
+    public int QuestionCount { get; set; }
+    public bool Passed { get; set; }
+    public int MaxErrors { get; set; }
+    public string FullName { get; set; } = string.Empty;
+    public DateOnly BirthDate { get; set; }
+    public string Position { get; set; } = string.Empty;
+    public List<PbiotTextAnswerResponse> TextAnswers { get; set; } = [];
+}
+
+public sealed class PbiotTextAnswerResponse
+{
+    public int Number { get; set; }
+    public string Question { get; set; } = string.Empty;
+    public string Answer { get; set; } = string.Empty;
+}
+
+public sealed class PbiotJournalRequest
+{
+    public string? Password { get; set; }
+}
+
+public sealed class PbiotJournalResponse
+{
+    public List<PbiotResultResponse> Items { get; set; } = [];
+    public string ExcelBase64 { get; set; } = string.Empty;
+}
+
+public sealed class PbiotStartRequest
+{
+    public string? FullName { get; set; }
+    public DateOnly? BirthDate { get; set; }
+    public string? Position { get; set; }
+}
+
+public sealed class PbiotExamInfoResponse
+{
+    public List<string> Positions { get; set; } = [];
+    public int DurationMinutes { get; set; }
+    public int MaxErrors { get; set; }
+}
+
+public sealed class PbiotStartResponse
+{
+    public DateTimeOffset StartedAtUtc { get; set; }
+    public int QuestionCount { get; set; }
 }

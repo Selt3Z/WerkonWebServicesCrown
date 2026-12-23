@@ -7,9 +7,49 @@
         AppRoles.Customer => "bg-info text-dark",
         _ => "bg-primary"
     };
+
+    private static string NormalizeWorkshop(string? value) =>
+        (value ?? string.Empty).Trim();
+
+    private static readonly (string Field, Func<DepartmentPermissionsModel.DepartmentPermissionRowInput, bool> Get)[] PermCols =
+    [
+        ("CanBeExecutor", r => r.CanBeExecutor),
+        ("CanCreateTransportRequests", r => r.CanCreateTransportRequests),
+        ("CanManageEquipment", r => r.CanManageEquipment),
+        ("CanViewTransport", r => r.CanViewTransport),
+        ("CanViewSpecialVehicles", r => r.CanViewSpecialVehicles),
+        ("CanViewWarehouse", r => r.CanViewWarehouse),
+        ("CanViewSummary", r => r.CanViewSummary),
+        ("CanViewAllRequests", r => r.CanViewAllRequests),
+        ("CanManageAllPersonnel", r => r.CanManageAllPersonnel),
+        ("CanViewBrigadeRating", r => r.CanViewBrigadeRating),
+        ("CanOperateBrigadeRating", r => r.CanOperateBrigadeRating),
+        ("DocumentationEnabled", r => r.DocumentationEnabled)
+    ];
 }
 @{
     ViewData["Title"] = "Права подразделений";
+
+    DepartmentPermissionsModel.DepartmentPermissionRowInput RowOf(int i) =>
+        Model.Rows.ElementAtOrDefault(i) ?? new DepartmentPermissionsModel.DepartmentPermissionRowInput
+        {
+            UserId = Model.Users[i].UserId
+        };
+
+    var others = Model.Users
+        .Select((u, i) => (User: u, Index: i))
+        .Where(x => x.User.Role != AppRoles.Brigade)
+        .ToList();
+    var brigadesNoWorkshop = Model.Users
+        .Select((u, i) => (User: u, Index: i))
+        .Where(x => x.User.Role == AppRoles.Brigade && string.IsNullOrWhiteSpace(x.User.BrigadeWorkshop))
+        .ToList();
+    var workshops = Model.Users
+        .Select((u, i) => (User: u, Index: i))
+        .Where(x => x.User.Role == AppRoles.Brigade && !string.IsNullOrWhiteSpace(x.User.BrigadeWorkshop))
+        .GroupBy(x => NormalizeWorkshop(x.User.BrigadeWorkshop), StringComparer.OrdinalIgnoreCase)
+        .OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase)
+        .ToList();
 }
 
 <div class="crown-page-head">
@@ -37,6 +77,7 @@
         <li><strong>Рейтинг бригад</strong> — только просмотр: раздел, рейтинг и таблицы остановок/проверок.</li>
         <li><strong>Оператор рейтинга</strong> — работа с разделом: добавление, правка и удаление остановок, проверок, пунктов акта и выполняемых работ.</li>
         <li><strong>Документация</strong> — общий доступ к разделу Документация (меню). Конкретные каталоги и запись — в «Доступ к документации».</li>
+        <li><strong>Цех</strong> — бригады сгруппированы как в «Доступ к документации». Галочка цеха ставит право всем бригадам цеха; «−» значит, что внутри цеха права разные. Список бригад раскрывается.</li>
 
     </ul>
 </div>
@@ -75,10 +116,11 @@
             </tr>
             </thead>
             <tbody>
-            @for (var i = 0; i < Model.Users.Count; i++)
+            @foreach (var item in others)
             {
-                var u = Model.Users[i];
-                var row = Model.Rows.ElementAtOrDefault(i) ?? new DepartmentPermissionsModel.DepartmentPermissionRowInput { UserId = u.UserId };
+                var u = item.User;
+                var i = item.Index;
+                var row = RowOf(i);
                 <tr class="@(!u.IsActive ? "crown-row-archived" : null)" data-role="@u.Role">
                     <td title="@u.DisplayName">
                         @u.DisplayName
@@ -87,59 +129,101 @@
                         {
                             <span class="badge bg-secondary ms-1">выкл.</span>
                         }
-                        @if (u.Role == AppRoles.Brigade
-                            && (!string.IsNullOrWhiteSpace(u.BrigadeNumber) || !string.IsNullOrWhiteSpace(u.BrigadeWorkshop)))
-                        {
-                            <div class="text-muted small">
-                                @if (!string.IsNullOrWhiteSpace(u.BrigadeNumber))
-                                {
-                                    <span>№ @u.BrigadeNumber</span>
-                                }
-                                @if (!string.IsNullOrWhiteSpace(u.BrigadeWorkshop))
-                                {
-                                    <span>@(string.IsNullOrWhiteSpace(u.BrigadeNumber) ? null : " · ")цех @u.BrigadeWorkshop</span>
-                                }
-                            </div>
-                        }
                         <input type="hidden" name="Rows[@i].UserId" value="@u.UserId" />
                     </td>
                     @* Без hidden false: в коллекции binder берёт первое значение и всегда пишет false. *@
-                    <td class="text-center">
-                        <input class="form-check-input" type="checkbox" name="Rows[@i].CanBeExecutor" value="true" @(row.CanBeExecutor ? "checked" : null) />
+                    @foreach (var col in PermCols)
+                    {
+                        <td class="text-center">
+                            <input class="form-check-input perm-user-cb" type="checkbox" name="Rows[@i].@col.Field" value="true"
+                                   data-field="@col.Field" @(col.Get(row) ? "checked" : null) />
+                        </td>
+                    }
+                </tr>
+            }
+            @foreach (var g in workshops)
+            {
+                var workshopKey = g.Key;
+                var members = g.OrderBy(x => x.User.BrigadeNumber).ThenBy(x => x.User.DisplayName).ToList();
+                var workshopTitle = members[0].User.BrigadeWorkshop!.Trim();
+                <tr class="perm-workshop-row" data-role="@AppRoles.Brigade" data-workshop="@workshopKey">
+                    <td title="Цех @workshopTitle">
+                        <button type="button" class="perm-workshop-toggle" aria-expanded="false" data-workshop="@workshopKey"
+                                title="Показать бригады цеха">▸</button>
+                        Цех @workshopTitle
+                        <span class="badge bg-warning text-dark ms-1">@AppRoles.Display(AppRoles.Brigade)</span>
+                        <span class="text-muted small">бригад: @members.Count</span>
                     </td>
-                    <td class="text-center">
-                        <input class="form-check-input" type="checkbox" name="Rows[@i].CanCreateTransportRequests" value="true" @(row.CanCreateTransportRequests ? "checked" : null) />
+                    @foreach (var col in PermCols)
+                    {
+                        var values = members.Select(m => col.Get(RowOf(m.Index))).ToList();
+                        var allOn = values.Count > 0 && values.All(x => x);
+                        var mixed = values.Any(x => x) && values.Any(x => !x);
+                        <td class="text-center">
+                            <input class="form-check-input perm-workshop-cb" type="checkbox"
+                                   data-workshop="@workshopKey" data-field="@col.Field"
+                                   @(allOn ? "checked" : null)
+                                   @(mixed ? "data-mixed=true" : null) />
+                        </td>
+                    }
+                </tr>
+                @foreach (var item in members)
+                {
+                    var u = item.User;
+                    var i = item.Index;
+                    var row = RowOf(i);
+                    <tr class="perm-brigade-row @(!u.IsActive ? "crown-row-archived" : null)"
+                        data-role="@u.Role" data-workshop="@workshopKey" hidden>
+                        <td title="@u.DisplayName">
+                            @u.DisplayName
+                            <span class="badge @RoleBadgeClass(u.Role) ms-1">@AppRoles.Display(u.Role)</span>
+                            @if (!u.IsActive)
+                            {
+                                <span class="badge bg-secondary ms-1">выкл.</span>
+                            }
+                            @if (!string.IsNullOrWhiteSpace(u.BrigadeNumber))
+                            {
+                                <div class="text-muted small">№ @u.BrigadeNumber</div>
+                            }
+                            <input type="hidden" name="Rows[@i].UserId" value="@u.UserId" />
+                        </td>
+                        @foreach (var col in PermCols)
+                        {
+                            <td class="text-center">
+                                <input class="form-check-input perm-user-cb" type="checkbox" name="Rows[@i].@col.Field" value="true"
+                                       data-workshop="@workshopKey" data-field="@col.Field"
+                                       @(col.Get(row) ? "checked" : null) />
+                            </td>
+                        }
+                    </tr>
+                }
+            }
+            @foreach (var item in brigadesNoWorkshop)
+            {
+                var u = item.User;
+                var i = item.Index;
+                var row = RowOf(i);
+                <tr class="@(!u.IsActive ? "crown-row-archived" : null)" data-role="@u.Role">
+                    <td title="@u.DisplayName">
+                        @u.DisplayName
+                        <span class="badge @RoleBadgeClass(u.Role) ms-1">@AppRoles.Display(u.Role)</span>
+                        @if (!u.IsActive)
+                        {
+                            <span class="badge bg-secondary ms-1">выкл.</span>
+                        }
+                        @if (!string.IsNullOrWhiteSpace(u.BrigadeNumber))
+                        {
+                            <div class="text-muted small">№ @u.BrigadeNumber</div>
+                        }
+                        <input type="hidden" name="Rows[@i].UserId" value="@u.UserId" />
                     </td>
-                    <td class="text-center">
-                        <input class="form-check-input" type="checkbox" name="Rows[@i].CanManageEquipment" value="true" @(row.CanManageEquipment ? "checked" : null) />
-                    </td>
-                    <td class="text-center">
-                        <input class="form-check-input" type="checkbox" name="Rows[@i].CanViewTransport" value="true" @(row.CanViewTransport ? "checked" : null) />
-                    </td>
-                    <td class="text-center">
-                        <input class="form-check-input" type="checkbox" name="Rows[@i].CanViewSpecialVehicles" value="true" @(row.CanViewSpecialVehicles ? "checked" : null) />
-                    </td>
-                    <td class="text-center">
-                        <input class="form-check-input" type="checkbox" name="Rows[@i].CanViewWarehouse" value="true" @(row.CanViewWarehouse ? "checked" : null) />
-                    </td>
-                    <td class="text-center">
-                        <input class="form-check-input" type="checkbox" name="Rows[@i].CanViewSummary" value="true" @(row.CanViewSummary ? "checked" : null) />
-                    </td>
-                    <td class="text-center">
-                        <input class="form-check-input" type="checkbox" name="Rows[@i].CanViewAllRequests" value="true" @(row.CanViewAllRequests ? "checked" : null) />
-                    </td>
-                    <td class="text-center">
-                        <input class="form-check-input" type="checkbox" name="Rows[@i].CanManageAllPersonnel" value="true" @(row.CanManageAllPersonnel ? "checked" : null) />
-                    </td>
-                    <td class="text-center">
-                        <input class="form-check-input" type="checkbox" name="Rows[@i].CanViewBrigadeRating" value="true" @(row.CanViewBrigadeRating ? "checked" : null) />
-                    </td>
-                    <td class="text-center">
-                        <input class="form-check-input" type="checkbox" name="Rows[@i].CanOperateBrigadeRating" value="true" @(row.CanOperateBrigadeRating ? "checked" : null) />
-                    </td>
-                    <td class="text-center">
-                        <input class="form-check-input" type="checkbox" name="Rows[@i].DocumentationEnabled" value="true" @(row.DocumentationEnabled ? "checked" : null) />
-                    </td>
+                    @foreach (var col in PermCols)
+                    {
+                        <td class="text-center">
+                            <input class="form-check-input perm-user-cb" type="checkbox" name="Rows[@i].@col.Field" value="true"
+                                   data-field="@col.Field" @(col.Get(row) ? "checked" : null) />
+                        </td>
+                    }
                 </tr>
             }
             @if (Model.Users.Count == 0)
@@ -158,16 +242,72 @@
     const select = document.getElementById('perm-role-filter');
     const table = document.getElementById('perm-matrix-table');
     if (!select || !table) return;
-    const rows = table.querySelectorAll('tbody tr[data-role]');
-    const apply = () => {
+
+    const workshopCbs = () => table.querySelectorAll('.perm-workshop-cb');
+    const childCbs = (workshop, field) =>
+        table.querySelectorAll('.perm-user-cb[data-workshop="' + CSS.escape(workshop) + '"][data-field="' + field + '"]');
+
+    const syncWorkshop = (workshop, field) => {
+        const header = table.querySelector('.perm-workshop-cb[data-workshop="' + CSS.escape(workshop) + '"][data-field="' + field + '"]');
+        if (!header) return;
+        const boxes = [...childCbs(workshop, field)];
+        const on = boxes.filter(x => x.checked).length;
+        header.indeterminate = on > 0 && on < boxes.length;
+        header.checked = boxes.length > 0 && on === boxes.length;
+    };
+
+    workshopCbs().forEach(cb => {
+        if (cb.getAttribute('data-mixed') === 'true') {
+            cb.indeterminate = true;
+            cb.checked = false;
+        }
+        cb.addEventListener('change', () => {
+            const workshop = cb.getAttribute('data-workshop');
+            const field = cb.getAttribute('data-field');
+            cb.indeterminate = false;
+            childCbs(workshop, field).forEach(x => { x.checked = cb.checked; });
+        });
+    });
+
+    table.querySelectorAll('.perm-user-cb[data-workshop]').forEach(cb => {
+        cb.addEventListener('change', () => {
+            syncWorkshop(cb.getAttribute('data-workshop'), cb.getAttribute('data-field'));
+        });
+    });
+
+    table.querySelectorAll('.perm-workshop-toggle').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const workshop = btn.getAttribute('data-workshop');
+            const open = btn.getAttribute('aria-expanded') !== 'true';
+            btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+            btn.textContent = open ? '▾' : '▸';
+            btn.closest('tr')?.classList.toggle('is-open', open);
+            applyFilter();
+        });
+    });
+
+    const applyFilter = () => {
         const role = select.value;
-        rows.forEach(tr => {
-            // Скрытые строки остаются в форме — Save не затирает чужие роли.
-            tr.hidden = role !== '' && tr.getAttribute('data-role') !== role;
+        table.querySelectorAll('tbody tr').forEach(tr => {
+            const rowRole = tr.getAttribute('data-role');
+            const workshop = tr.getAttribute('data-workshop');
+            const isChild = tr.classList.contains('perm-brigade-row');
+            const roleOk = role === '' || rowRole === role;
+            if (!roleOk) {
+                tr.hidden = true;
+                return;
+            }
+            if (isChild) {
+                const headerBtn = table.querySelector('.perm-workshop-toggle[data-workshop="' + CSS.escape(workshop) + '"]');
+                tr.hidden = headerBtn?.getAttribute('aria-expanded') !== 'true';
+                return;
+            }
+            tr.hidden = false;
         });
     };
-    select.addEventListener('change', apply);
-    apply();
+
+    select.addEventListener('change', applyFilter);
+    applyFilter();
 })();
 </script>
 }

@@ -48,14 +48,19 @@ public sealed class UserEditModel(CrownApiClient api) : PageModel
         public string? BrigadeWorkshop { get; set; }
         public string? Role { get; set; }
         public bool IsActive { get; set; }
+        public string? Email { get; set; }
+        public Guid? IgnoreNotifyUserId { get; set; }
         public string? Password { get; set; }
         public string? ConfirmPassword { get; set; }
         public string? CurrentPassword { get; set; }
     }
 
+    public List<DepartmentOption> Departments { get; private set; } = [];
+
     public async Task<IActionResult> OnGetAsync(Guid? id)
     {
         UserId = id;
+        await LoadDepartmentsAsync();
         // Ссылка со страницы заказчиков: ?customer=1, стандартный bool биндер такое не берёт.
         if (!Customer && Request.Query.TryGetValue("customer", out var customerFlag)
             && (customerFlag == "1" || string.Equals(customerFlag, "true", StringComparison.OrdinalIgnoreCase)))
@@ -98,6 +103,7 @@ public sealed class UserEditModel(CrownApiClient api) : PageModel
     public async Task<IActionResult> OnPostAsync(Guid? id)
     {
         UserId = id;
+        await LoadDepartmentsAsync();
         IsProtectedAdmin = !IsNew
             && string.Equals(Input.UserName, "admin", StringComparison.OrdinalIgnoreCase);
 
@@ -163,7 +169,9 @@ public sealed class UserEditModel(CrownApiClient api) : PageModel
             // Свой профиль / seed-admin: чекбокс скрыт, IsActive уходит hidden-полем с исходным значением.
             IsActive = IsProtectedAdmin || IsSelf || Input.IsActive,
             Password = string.IsNullOrWhiteSpace(Input.Password) ? null : Input.Password,
-            CurrentPassword = string.IsNullOrWhiteSpace(Input.CurrentPassword) ? null : Input.CurrentPassword
+            CurrentPassword = string.IsNullOrWhiteSpace(Input.CurrentPassword) ? null : Input.CurrentPassword,
+            Email = string.IsNullOrWhiteSpace(Input.Email) ? null : Input.Email.Trim(),
+            IgnoreNotifyUserId = Input.Role == AppRoles.Department ? Input.IgnoreNotifyUserId : null
         };
 
         var result = IsNew
@@ -196,7 +204,18 @@ public sealed class UserEditModel(CrownApiClient api) : PageModel
             BrigadeNumber = user.BrigadeNumber,
             BrigadeWorkshop = user.BrigadeWorkshop,
             Role = user.Role,
-            IsActive = user.IsActive
+            IsActive = user.IsActive,
+            Email = user.Email,
+            IgnoreNotifyUserId = user.IgnoreNotifyUserId
         };
+    }
+
+    private async Task LoadDepartmentsAsync()
+    {
+        var result = await api.GetAsync<List<DepartmentOption>>("api/users/departments", HttpContext.RequestAborted);
+        if (result.Ok && result.Data is not null)
+        {
+            Departments = result.Data;
+        }
     }
 }

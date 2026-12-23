@@ -150,6 +150,7 @@ public sealed class SaveBrigadeInspectionRequest
 
     public string? Notes { get; set; }
 
+    /// <summary>Нарушения; пустой список допустим — проверка без пунктов акта.</summary>
     public List<SaveInspectionRemarkRequest> Remarks { get; set; } = [];
 }
 

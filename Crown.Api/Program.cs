@@ -1,5 +1,7 @@
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
@@ -20,6 +22,8 @@ using Crown.Infrastructure.Diagnostics;
 using Crown.Infrastructure.HostOps;
 using Crown.Infrastructure.Warehouse;
 using Crown.Infrastructure.Attachments;
+using Crown.Infrastructure.Mail;
+using Crown.Infrastructure.Pbiot;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
 
@@ -90,10 +94,26 @@ builder.Services.ConfigureApplicationCookie(options =>
         context.Response.StatusCode = StatusCodes.Status403Forbidden;
         return Task.CompletedTask;
     };
+    // Деактивация должна рвать cookie сразу, не через 14 дней.
+    options.Events.OnValidatePrincipal = async context =>
+    {
+        var users = context.HttpContext.RequestServices.GetRequiredService<UserManager<ApplicationUser>>();
+        var user = await users.GetUserAsync(context.Principal!);
+        if (user is null || !user.IsActive)
+        {
+            context.RejectPrincipal();
+            await context.HttpContext.SignOutAsync(IdentityConstants.ApplicationScheme);
+        }
+    };
 });
 
 builder.Services.AddAuthorization(options =>
 {
+    // Новый endpoint без [AllowAnonymous] больше не станет публичным по забывчивости.
+    options.FallbackPolicy = new AuthorizationPolicyBuilder()
+        .RequireAuthenticatedUser()
+        .Build();
+
     options.AddPolicy(AuthorizationPolicies.BusinessData, policy =>
         policy.RequireRole(AppRoles.BusinessUsers));
 
@@ -168,6 +188,14 @@ builder.Services.AddHostedService<Crown.Infrastructure.Documentation.Documentati
 builder.Services.AddSingleton<AppTimeZone>();
 builder.Services.AddSingleton<WarehouseInventoryPdfGenerator>();
 builder.Services.AddScoped<AppSettingsService>();
+builder.Services.AddScoped<SmtpSettingsService>();
+builder.Services.AddScoped<PbiotAccountService>();
+builder.Services.AddSingleton<PbiotJournal>();
+builder.Services.AddSingleton<PbiotQuizService>();
+builder.Services.AddSingleton<PbiotQuestionImportService>();
+builder.Services.AddScoped<ISmtpMailSender, SmtpMailSender>();
+builder.Services.AddScoped<RequestIgnoreMailService>();
+builder.Services.AddHostedService<RequestIgnoreMailHostedService>();
 builder.Services.AddScoped<DataExportService>();
 builder.Services.AddScoped<CatalogPartImportService>();
 builder.Services.AddScoped<WarehousePartImportService>();
@@ -187,6 +215,14 @@ builder.Services.AddHealthChecks()
     .AddDbContextCheck<AppDbContext>("database", tags: ["ready"])
     .AddCheck<DatabaseMigrationHealthCheck>("database_migrations", tags: ["ready"]);
 
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    // API только во внутренней docker-сети за Caddy.
+    options.KnownIPNetworks.Clear();
+    options.KnownProxies.Clear();
+});
+
 var app = builder.Build();
 
 await DatabaseMigrationBootstrap.ApplyPendingMigrationsAsync(app);
@@ -194,7 +230,7 @@ await StoppageWorkItemSeed.SeedFromExistingStoppagesAsync(app);
 
 if (app.Environment.IsDevelopment())
 {
-    app.MapOpenApi();
+    app.MapOpenApi().AllowAnonymous();
 }
 
 if (!builder.Configuration.GetValue<bool>("DisableHttpsRedirection"))
@@ -202,20 +238,24 @@ if (!builder.Configuration.GetValue<bool>("DisableHttpsRedirection"))
     app.UseHttpsRedirection();
 }
 
+app.UseForwardedHeaders();
+app.UseMiddleware<SecurityHeadersMiddleware>();
 app.UseAuthentication();
 app.UseRateLimiter();
 app.UseMiddleware<ApiExceptionMiddleware>();
+app.UseMiddleware<SameOriginMutationMiddleware>();
 app.UseAuthorization();
+app.UseMiddleware<PbiotCandidateGateMiddleware>();
 
 app.MapHealthChecks("/health", new HealthCheckOptions
 {
     Predicate = _ => false
-});
+}).AllowAnonymous();
 
 app.MapHealthChecks("/health/ready", new HealthCheckOptions
 {
     Predicate = check => check.Tags.Contains("ready")
-});
+}).AllowAnonymous();
 
 app.MapControllers();
 

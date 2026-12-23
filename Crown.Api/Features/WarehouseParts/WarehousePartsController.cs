@@ -1,25 +1,28 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.EntityFrameworkCore;
 using Crown.Contracts.Common;
 using Crown.Contracts.WarehouseParts;
 using Crown.Domain;
 using Crown.Domain.Entities;
 using Crown.Infrastructure.Api;
+using Crown.Infrastructure.Authorization;
 using Crown.Infrastructure.Identity;
 using Crown.Infrastructure.Pdf;
 using Crown.Infrastructure.Persistence;
 using Crown.Infrastructure.Settings;
 using Crown.Infrastructure.Time;
 using Crown.Infrastructure.Warehouse;
+using Microsoft.AspNetCore.Identity;
 
 namespace Crown.Features.WarehouseParts;
 
 [ApiController]
 [Route("api/warehouse-parts")]
 [Authorize(Policy = AuthorizationPolicies.BusinessData)]
-public sealed class WarehousePartsController : ControllerBase
+public sealed class WarehousePartsController : ControllerBase, IAsyncActionFilter
 {
     private const int MaxPdfRows = 5_000;
 
@@ -28,19 +31,36 @@ public sealed class WarehousePartsController : ControllerBase
     private readonly WarehouseStockService _warehouseStockService;
     private readonly WarehouseInventoryPdfGenerator _inventoryPdfGenerator;
     private readonly AppTimeZone _appTimeZone;
+    private readonly UserManager<ApplicationUser> _users;
 
     public WarehousePartsController(
         AppDbContext dbContext,
         AppSettingsService appSettingsService,
         WarehouseStockService warehouseStockService,
         WarehouseInventoryPdfGenerator inventoryPdfGenerator,
-        AppTimeZone appTimeZone)
+        AppTimeZone appTimeZone,
+        UserManager<ApplicationUser> users)
     {
         _dbContext = dbContext;
         _appSettingsService = appSettingsService;
         _warehouseStockService = warehouseStockService;
         _inventoryPdfGenerator = inventoryPdfGenerator;
         _appTimeZone = appTimeZone;
+        _users = users;
+    }
+
+    [NonAction]
+    public async Task OnActionExecutionAsync(
+        Microsoft.AspNetCore.Mvc.Filters.ActionExecutingContext context,
+        Microsoft.AspNetCore.Mvc.Filters.ActionExecutionDelegate next)
+    {
+        if (!await UserPermission.CanViewWarehouseAsync(User, _users))
+        {
+            context.Result = Forbid();
+            return;
+        }
+
+        await next();
     }
 
     /// <summary>Значение category= для фильтра «без категории».</summary>

@@ -237,6 +237,12 @@ public sealed class BrigadeRatingDashboardResponse
     /// <summary>Число записей с флагом УПП (проверки и ППК).</summary>
     public int UppCount { get; set; }
 
+    /// <summary>Число проверок ПДК за период.</summary>
+    public int PdkCount { get; set; }
+
+    /// <summary>Число проверок ОКН за период.</summary>
+    public int OknCount { get; set; }
+
     public BrigadeRatingPeriodComparisonResponse PeriodComparison { get; set; } = new();
     public List<BrigadeDailyTrendPointResponse> DailyTrend { get; set; } = [];
     public List<StopperTopItemResponse> TopStoppers { get; set; } = [];
@@ -282,6 +288,9 @@ public sealed class BrigadeDailyTrendPointResponse
     public decimal Hours { get; set; }
     public int RemarkCount { get; set; }
     public int UnresolvedRemarkCount { get; set; }
+
+    /// <summary>Нарушения в бакете: пункты остановок + проверки/ППК + сводка СВ.</summary>
+    public int ClaimCount { get; set; }
 }
 
 public sealed class StopperTopItemResponse

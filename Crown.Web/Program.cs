@@ -83,6 +83,7 @@ builder.Services.AddHealthChecks();
 var app = builder.Build();
 
 app.UseForwardedHeaders();
+app.UseMiddleware<SecurityHeadersMiddleware>();
 
 // Слишком большое тело иначе отдаёт серую страницу 400/413. Возвращаем на форму с текстом ошибки.
 app.UseStatusCodePages(async context =>
@@ -133,8 +134,11 @@ app.UseStaticFiles();
 app.UseRouting();
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseMiddleware<PbiotCandidateGateMiddleware>();
 
-app.MapHealthChecks("/health");
+app.MapHealthChecks("/health").AllowAnonymous();
 app.MapRazorPages();
 
 app.Run();
+
+public partial class Program;

@@ -10,6 +10,7 @@ namespace Crown.Infrastructure.Import;
 /// <summary>
 /// Импорт проверок/ППК из xlsx (колонки как у экспорта Супервайзинга).
 /// Матчинг бригад — тот же, что у остановок; пункты акта не создаём в справочнике.
+/// Нарушения необязательны: строка без пунктов создаёт проверку с нулевым числом замечаний.
 /// </summary>
 public sealed class BrigadeInspectionImportService(
     AppDbContext db,
@@ -22,7 +23,6 @@ public sealed class BrigadeInspectionImportService(
     private const string RowErrorCheckerRequired = "checker_required";
     private const string RowErrorOutcomeRequired = "outcome_required";
     private const string RowErrorOutcomeInvalid = "outcome_invalid";
-    private const string RowErrorRemarksRequired = "remarks_required";
     private const string RowErrorDuplicate = "duplicate";
     private const int CommitEvery = 40;
 
@@ -55,7 +55,8 @@ public sealed class BrigadeInspectionImportService(
         var outcomeCol = supervisingProfile
             ? SpreadsheetImportFileHelper.RequireExcelColumn(request.OutcomeColumn, lastColumn)
             : SpreadsheetImportFileHelper.ToExcelColumn(request.OutcomeColumn, lastColumn);
-        var remarksCol = SpreadsheetImportFileHelper.RequireExcelColumn(request.RemarksColumn, lastColumn);
+        // Нарушения необязательны: столбец можно не мапить, пустая ячейка = проверка без пунктов.
+        var remarksCol = SpreadsheetImportFileHelper.ToExcelColumn(request.RemarksColumn, lastColumn);
         var checkerCol = SpreadsheetImportFileHelper.RequireExcelColumn(request.CheckerColumn, lastColumn);
         var wellCol = SpreadsheetImportFileHelper.ToExcelColumn(request.WellColumn, lastColumn);
         var checkerPosCol = SpreadsheetImportFileHelper.ToExcelColumn(request.CheckerPositionColumn, lastColumn);
@@ -68,15 +69,20 @@ public sealed class BrigadeInspectionImportService(
         var reportSentCol = SpreadsheetImportFileHelper.ToExcelColumn(request.ReportSentColumn, lastColumn);
 
         int[] required = supervisingProfile
-            ? [dateCol, brigadeCol, outcomeCol!.Value, remarksCol, checkerCol]
-            : [dateCol, brigadeCol, remarksCol, checkerCol];
+            ? [dateCol, brigadeCol, outcomeCol!.Value, checkerCol]
+            : [dateCol, brigadeCol, checkerCol];
         if (required.Distinct().Count() != required.Length)
         {
             throw new SpreadsheetImportException(ApiErrorCodes.SpreadsheetImportMappingRequired);
         }
 
-        // Опциональный мастер не должен совпадать с обязательными столбцами.
+        // Опциональные мастер и нарушения не должны совпадать с обязательными столбцами.
         if (masterCol is int mc && required.Contains(mc))
+        {
+            throw new SpreadsheetImportException(ApiErrorCodes.SpreadsheetImportMappingRequired);
+        }
+
+        if (remarksCol is int rc && required.Contains(rc))
         {
             throw new SpreadsheetImportException(ApiErrorCodes.SpreadsheetImportMappingRequired);
         }
@@ -98,9 +104,9 @@ public sealed class BrigadeInspectionImportService(
         for (var row = 2; row <= lastRow; row++)
         {
             var blankCols = supervisingProfile
-                ? new[] { dateCol, brigadeCol, outcomeCol!.Value, remarksCol, checkerCol }
-                : new[] { dateCol, brigadeCol, remarksCol, checkerCol };
-            if (IsRowBlank(sheet, row, blankCols))
+                ? new[] { dateCol, brigadeCol, outcomeCol!.Value, checkerCol }
+                : new[] { dateCol, brigadeCol, checkerCol };
+            if (IsRowBlank(sheet, row, AppendOptionalCol(blankCols, remarksCol)))
             {
                 continue;
             }
@@ -166,13 +172,8 @@ public sealed class BrigadeInspectionImportService(
                 outcome = parsedOutcome;
             }
 
-            var remarkRaw = ReadRemarkCell(sheet, row, remarksCol);
+            var remarkRaw = remarksCol is int remCol ? ReadRemarkCell(sheet, row, remCol) : string.Empty;
             var remarkLines = BrigadeStoppageImportService.ParseRemarkLines(remarkRaw);
-            if (remarkLines.Count == 0)
-            {
-                AddError(response, row, RowErrorRemarksRequired);
-                continue;
-            }
 
             var prescriptionNumber = kind == BrigadeInspectionKind.Okn && prescriptionCol is int pCol
                 ? NullIfEmpty(SpreadsheetImportFileHelper.ReadCell(sheet, row, pCol))
@@ -358,19 +359,24 @@ public sealed class BrigadeInspectionImportService(
         var outcomeCol = supervisingProfile
             ? SpreadsheetImportFileHelper.RequireExcelColumn(request.OutcomeColumn, lastColumn)
             : SpreadsheetImportFileHelper.ToExcelColumn(request.OutcomeColumn, lastColumn);
-        var remarksCol = SpreadsheetImportFileHelper.RequireExcelColumn(request.RemarksColumn, lastColumn);
+        var remarksCol = SpreadsheetImportFileHelper.ToExcelColumn(request.RemarksColumn, lastColumn);
         var checkerCol = SpreadsheetImportFileHelper.RequireExcelColumn(request.CheckerColumn, lastColumn);
         var prescriptionCol = SpreadsheetImportFileHelper.ToExcelColumn(request.PrescriptionNumberColumn, lastColumn);
 
         int[] required = supervisingProfile
-            ? [dateCol, brigadeCol, outcomeCol!.Value, remarksCol, checkerCol]
-            : [dateCol, brigadeCol, remarksCol, checkerCol];
+            ? [dateCol, brigadeCol, outcomeCol!.Value, checkerCol]
+            : [dateCol, brigadeCol, checkerCol];
         if (required.Distinct().Count() != required.Length)
         {
             throw new SpreadsheetImportException(ApiErrorCodes.SpreadsheetImportMappingRequired);
         }
 
         if (masterCol is int mc && required.Contains(mc))
+        {
+            throw new SpreadsheetImportException(ApiErrorCodes.SpreadsheetImportMappingRequired);
+        }
+
+        if (remarksCol is int rc && required.Contains(rc))
         {
             throw new SpreadsheetImportException(ApiErrorCodes.SpreadsheetImportMappingRequired);
         }
@@ -385,9 +391,9 @@ public sealed class BrigadeInspectionImportService(
         {
             cancellationToken.ThrowIfCancellationRequested();
             var blankCols = supervisingProfile
-                ? new[] { dateCol, brigadeCol, outcomeCol!.Value, remarksCol, checkerCol }
-                : new[] { dateCol, brigadeCol, remarksCol, checkerCol };
-            if (IsRowBlank(sheet, row, blankCols))
+                ? new[] { dateCol, brigadeCol, outcomeCol!.Value, checkerCol }
+                : new[] { dateCol, brigadeCol, checkerCol };
+            if (IsRowBlank(sheet, row, AppendOptionalCol(blankCols, remarksCol)))
             {
                 continue;
             }
@@ -461,13 +467,7 @@ public sealed class BrigadeInspectionImportService(
                 outcome = parsedOutcome;
             }
 
-            var remarkRaw = ReadRemarkCell(sheet, row, remarksCol);
-            var remarkLines = BrigadeStoppageImportService.ParseRemarkLines(remarkRaw);
-            if (remarkLines.Count == 0)
-            {
-                AddAnalyzeError(response, row, RowErrorRemarksRequired);
-                continue;
-            }
+            // Пустая ячейка / несмапленный столбец нарушений — проверка без пунктов акта.
 
             var prescriptionNumber = kind == BrigadeInspectionKind.Okn && prescriptionCol is int pCol
                 ? NullIfEmpty(SpreadsheetImportFileHelper.ReadCell(sheet, row, pCol))
@@ -730,6 +730,10 @@ public sealed class BrigadeInspectionImportService(
 
         return SpreadsheetImportFileHelper.ReadCell(sheet, row, column);
     }
+
+    /// <summary>Пустая строка: обязательные поля и (если смаплен) столбец нарушений.</summary>
+    private static int[] AppendOptionalCol(int[] cols, int? extra) =>
+        extra is int c ? [.. cols, c] : cols;
 
     private static bool IsRowBlank(IXLWorksheet sheet, int row, params int[] cols) =>
         cols.All(c => string.IsNullOrWhiteSpace(SpreadsheetImportFileHelper.ReadCell(sheet, row, c)));

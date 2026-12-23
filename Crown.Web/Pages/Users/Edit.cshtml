@@ -45,6 +45,12 @@
     </div>
 
     <div class="mb-3">
+        <label class="form-label" asp-for="Input.Email">Email</label>
+        <input class="form-control" type="email" asp-for="Input.Email" maxlength="256" autocomplete="off" />
+        <div class="form-text">Для оповещений. Если пусто — письма на почту этого пользователя не отправятся.</div>
+    </div>
+
+    <div class="mb-3">
         <label class="form-label" asp-for="Input.Role">Роль</label>
         @if (Model.IsNew && Model.Customer)
         {
@@ -89,7 +95,21 @@
     @{
         var effectiveRole = Model.Input.Role ?? AppRoles.Department;
         var showBrigade = effectiveRole == AppRoles.Brigade;
+        var showNotify = effectiveRole == AppRoles.Department;
     }
+    <div class="@(showNotify ? null : "d-none")" id="user-notify-wrap">
+        <div class="mb-3">
+            <label class="form-label" asp-for="Input.IgnoreNotifyUserId">Оповещение о заявке без внимания</label>
+            <select class="form-select" asp-for="Input.IgnoreNotifyUserId" id="user-notify-dept">
+                <option value="">Не выбрано</option>
+                @foreach (var d in Model.Departments.Where(x => x.Id != Model.UserId))
+                {
+                    <option value="@d.Id">@d.DisplayName</option>
+                }
+            </select>
+            <div class="form-text">Письмо уходит этому подразделению, если заявка текущего исполнителя висит без внимания. Нужен заполненный email у получателя.</div>
+        </div>
+    </div>
     <div class="@(showBrigade ? null : "d-none")" id="user-brigade-wrap">
         <div class="mb-3">
             <label class="form-label" asp-for="Input.BrigadeNumber">Номер бригады</label>
@@ -160,12 +180,15 @@
         const brigadeWorkshop = document.getElementById('user-brigade-workshop');
         if (!role || !brigadeWrap) return;
         const brigadeRole = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(AppRoles.Brigade));
+        const departmentRole = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(AppRoles.Department));
+        const notifyWrap = document.getElementById('user-notify-wrap');
         const sync = () => {
             const isBrigade = role.value === brigadeRole;
             brigadeWrap.classList.toggle('d-none', !isBrigade);
             // required только когда поля видны (иначе браузер блокирует submit скрытых полей).
             if (brigadeNumber) brigadeNumber.required = isBrigade;
             if (brigadeWorkshop) brigadeWorkshop.required = isBrigade;
+            if (notifyWrap) notifyWrap.classList.toggle('d-none', role.value !== departmentRole);
         };
         role.addEventListener('change', sync);
         sync();

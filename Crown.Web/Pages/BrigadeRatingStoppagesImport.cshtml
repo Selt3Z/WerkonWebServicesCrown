@@ -254,11 +254,11 @@
                 commitBtn.disabled = true;
                 const rows = res.j.sampleRows || [];
                 let html = '<table class="table crown-table"><thead><tr>';
-                headers.forEach(function (h) { html += '<th>' + (h || '') + '</th>'; });
+                headers.forEach(function (h) { html += '<th>' + esc(h || '') + '</th>'; });
                 html += '</tr></thead><tbody>';
                 rows.slice(0, 5).forEach(function (row) {
                     html += '<tr>';
-                    (row || []).forEach(function (c) { html += '<td>' + (c || '') + '</td>'; });
+                    (row || []).forEach(function (c) { html += '<td>' + esc(c || '') + '</td>'; });
                     html += '</tr>';
                 });
                 html += '</tbody></table>';

@@ -36,6 +36,10 @@ public sealed class BrigadeRatingModel(CrownApiClient api, AppTime time) : PageM
     [BindProperty(SupportsGet = true)]
     public int? Month { get; set; }
 
+    /// <summary>hours — часы простоя (Score), claims — число нарушений. Худшая бригада внизу.</summary>
+    [BindProperty(SupportsGet = true)]
+    public string Sort { get; set; } = "hours";
+
     public BrigadeRatingDashboard? Dashboard { get; private set; }
 
     public string? Error { get; private set; }
@@ -51,7 +55,8 @@ public sealed class BrigadeRatingModel(CrownApiClient api, AppTime time) : PageM
         UiHelpers.BuildUrl(
             "/brigade-rating",
             ("period", period),
-            ("year", period == "year" ? Year?.ToString() : null));
+            ("year", period == "year" ? Year?.ToString() : null),
+            ("sort", Sort == "claims" ? "claims" : null));
 
     public async Task<IActionResult> OnGetAsync()
     {
@@ -62,6 +67,7 @@ public sealed class BrigadeRatingModel(CrownApiClient api, AppTime time) : PageM
 
         var period = NormalizePeriod(Period);
         Period = period;
+        Sort = NormalizeSort(Sort);
         var today = time.GetToday();
 
         var url = UiHelpers.BuildUrl(
@@ -94,6 +100,7 @@ public sealed class BrigadeRatingModel(CrownApiClient api, AppTime time) : PageM
 
         Dashboard = result.Data;
         Period = Dashboard.Period;
+        Sort = NormalizeSort(Sort);
         From = Dashboard.PeriodStart;
         To = Dashboard.PeriodEnd;
         Year = Dashboard.PeriodStart.Year;
@@ -189,6 +196,9 @@ public sealed class BrigadeRatingModel(CrownApiClient api, AppTime time) : PageM
 
         return new JsonResult(result.Data, CrownApiClient.JsonOptions);
     }
+
+    private static string NormalizeSort(string? sort) =>
+        string.Equals(sort, "claims", StringComparison.OrdinalIgnoreCase) ? "claims" : "hours";
 
     private static string NormalizePeriod(string? period) =>
         (period ?? "month").Trim().ToLowerInvariant() switch

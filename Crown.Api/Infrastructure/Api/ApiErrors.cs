@@ -52,6 +52,8 @@ public static class ApiErrors
         {
             "Unsupported currency code." => ApiErrorCodes.UnsupportedCurrency,
             "Invalid time zone id." => ApiErrorCodes.InvalidTimeZone,
+            "Invalid ignore check minutes." => ApiErrorCodes.InvalidIgnoreCheckMinutes,
+            "Invalid ignore check interval minutes." => ApiErrorCodes.InvalidIgnoreCheckIntervalMinutes,
             "Unsupported logo content type." => ApiErrorCodes.UnsupportedLogoContentType,
             "Logo data is required." => ApiErrorCodes.LogoDataRequired,
             "Invalid logo data." => ApiErrorCodes.InvalidLogoData,

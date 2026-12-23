@@ -28,4 +28,48 @@ public static class AppSettingsDefaults
     /// <summary>Вечер: [15:00, 18:00).</summary>
     public static readonly TimeOnly BrigadeEveningWindowStart = new(15, 0);
     public static readonly TimeOnly BrigadeEveningWindowEnd = new(18, 0);
+
+    /// <summary>Проверка заявок без внимания, минут. 0 — выключено. 120 = прежние 2 часа.</summary>
+    public const int RequestIgnoreCheckMinutes = 120;
+
+    public const int MinRequestIgnoreCheckMinutes = 0;
+
+    /// <summary>7 суток: тот же потолок, что раньше давали 168 часов.</summary>
+    public const int MaxRequestIgnoreCheckMinutes = 10080;
+
+    /// <summary>Пауза между запусками фоновой проверки, минут.</summary>
+    public const int PbiotDurationMinutes = 20;
+
+    public const int MinPbiotDurationMinutes = 1;
+
+    public const int MaxPbiotDurationMinutes = 180;
+
+    public const int RequestIgnoreCheckIntervalMinutes = 5;
+
+    public const int MinRequestIgnoreCheckIntervalMinutes = 1;
+
+    /// <summary>Реже раза в час нет смысла: письмо и так уходит с задержкой порога.</summary>
+    public const int MaxRequestIgnoreCheckIntervalMinutes = 60;
+
+    /// <summary>
+    /// Старое значение в часах → минуты. 0 остаётся выключенным, иначе часы * 60 с потолком 7 суток.
+    /// </summary>
+    public static int ConvertLegacyIgnoreCheckHoursToMinutes(int hours)
+    {
+        if (hours <= 0)
+        {
+            return 0;
+        }
+
+        // Защита от переполнения: даже 168 часов уже упираются в Max.
+        if (hours > MaxRequestIgnoreCheckMinutes / 60)
+        {
+            return MaxRequestIgnoreCheckMinutes;
+        }
+
+        return hours * 60;
+    }
+
+    public const int SmtpPort = 465;
+    public const bool SmtpUseSsl = true;
 }

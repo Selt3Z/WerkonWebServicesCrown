@@ -61,7 +61,7 @@ public sealed class BrigadeRatingStoppageModel(CrownApiClient api, AppTime time)
 
     public List<BrigadeParticipant> Brigades { get; private set; } = [];
 
-    /// <summary>Подразделения-исполнители + заказчики для проверяющего.</summary>
+    /// <summary>Department + Customer — селект «Подразделение проверяющего».</summary>
     public List<RequestAssignee> Departments { get; private set; } = [];
 
     /// <summary>Department + Customer для «Кто остановил».</summary>
@@ -155,6 +155,7 @@ public sealed class BrigadeRatingStoppageModel(CrownApiClient api, AppTime time)
 
             Input = FromDetail(result.Data);
             EnsureCurrentBrigadeInList(result.Data.BrigadeUserId, result.Data.BrigadeName, null);
+            EnsureOrgInList(StopperOrgs, result.Data.StoppedByUserId, result.Data.StoppedByName);
         }
         else if (InspectionId is Guid iid)
         {
@@ -176,6 +177,7 @@ public sealed class BrigadeRatingStoppageModel(CrownApiClient api, AppTime time)
 
             Input = FromInspectionDetail(result.Data);
             EnsureCurrentBrigadeInList(result.Data.BrigadeUserId, Input.BrigadeNameHint, result.Data.Workshop);
+            EnsureOrgInList(Departments, result.Data.DepartmentUserId, result.Data.DepartmentName);
         }
         else
         {
@@ -500,10 +502,7 @@ public sealed class BrigadeRatingStoppageModel(CrownApiClient api, AppTime time)
                 IsManual = r.IsManual
             })
             .ToList();
-        if (remarks.Count == 0)
-        {
-            return await FailAsync("Добавьте хотя бы одно нарушение.");
-        }
+        // Нарушения необязательны: пустая проверка тоже сохраняется.
 
         if (BrigadeRatingInspectionsModel.IsSupervisingProfile(Input.Kind) && Input.Outcome is null)
         {
@@ -633,6 +632,8 @@ public sealed class BrigadeRatingStoppageModel(CrownApiClient api, AppTime time)
         }
 
         EnsureCurrentBrigadeInList(Input.BrigadeUserId, Input.BrigadeNameHint, null);
+        EnsureOrgInList(Departments, Input.DepartmentUserId, null);
+        EnsureOrgInList(StopperOrgs, Input.StoppedByUserId, Input.StoppedByName);
         EnsureRemarkSlots();
         await LoadDependentAsync();
         await LoadCatalogSelectionsAsync();
@@ -696,33 +697,12 @@ public sealed class BrigadeRatingStoppageModel(CrownApiClient api, AppTime time)
             HttpContext.RequestAborted);
         Brigades = brigades.Data ?? [];
 
-        var depts = await api.GetAsync<List<RequestAssignee>>(
-            "api/requests/assignees",
-            HttpContext.RequestAborted);
-        Departments = depts.Data ?? [];
-
+        // Не assignees: там только Department+CanBeExecutor, заказчики и «не исполнители» пропадают.
         var stoppers = await api.GetAsync<List<RequestAssignee>>(
             "api/brigade-rating/stopper-orgs",
             HttpContext.RequestAborted);
         StopperOrgs = stoppers.Data ?? [];
-
-        // Заказчики не входят в assignees (там только исполнители-подразделения).
-        var customers = await api.GetAsync<List<RequestAssignee>>(
-            "api/brigade-rating/customers",
-            HttpContext.RequestAborted);
-        var known = Departments.Select(d => d.Id).ToHashSet();
-        foreach (var c in customers.Data ?? [])
-        {
-            if (known.Add(c.Id))
-            {
-                Departments.Add(c);
-            }
-        }
-
-        Departments = Departments
-            .OrderBy(d => d.DisplayName, StringComparer.Create(new CultureInfo("ru-RU"), ignoreCase: true))
-            .ThenBy(d => d.UserName)
-            .ToList();
+        Departments = [.. StopperOrgs];
     }
 
     private async Task LoadDependentAsync()
@@ -824,6 +804,22 @@ public sealed class BrigadeRatingStoppageModel(CrownApiClient api, AppTime time)
             Name = string.IsNullOrWhiteSpace(name) ? "(бывший участник)" : name.Trim(),
             UserName = string.Empty,
             Workshop = workshop
+        });
+    }
+
+    /// <summary>Неактивный/снятый с роли владелец всё равно должен быть в селекте при правке.</summary>
+    private static void EnsureOrgInList(List<RequestAssignee> orgs, Guid? id, string? name)
+    {
+        if (id is not Guid orgId || orgId == Guid.Empty || orgs.Any(x => x.Id == orgId))
+        {
+            return;
+        }
+
+        orgs.Insert(0, new RequestAssignee
+        {
+            Id = orgId,
+            DisplayName = string.IsNullOrWhiteSpace(name) ? "(бывшее подразделение)" : name.Trim(),
+            UserName = string.Empty
         });
     }
 
