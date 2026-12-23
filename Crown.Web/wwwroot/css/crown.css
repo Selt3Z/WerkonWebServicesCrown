@@ -1131,15 +1131,16 @@ a.history-user-link:hover {
 
 .brigade-swatch-stops { background: #57b57f; }
 .brigade-swatch-open { background: #c45c26; }
-.brigade-swatch-hours { background: #2765a8; }
-.brigade-swatch-claims { background: #c45c26; }
+.brigade-swatch-hours { background: #c45c26; }
+.brigade-swatch-claims { background: #2765a8; }
 .brigade-swatch-resolved { background: #2f8f5b; }
-.brigade-swatch-rank-hours { background: var(--r-brand, #d6007f); }
+/* Цвета фиксированные (не --r-brand): в светлой теме бренд синий и ряды сливались. */
+.brigade-swatch-rank-hours { background: #c45c26; }
 .brigade-swatch-rank-claims { background: #2765a8; }
 
 .brigade-trend-stops { background: #57b57f; }
-.brigade-trend-hours { background: #2765a8; }
-.brigade-trend-claims { background: #c45c26; }
+.brigade-trend-hours { background: #c45c26; }
+.brigade-trend-claims { background: #2765a8; }
 
 /* Три ряда: чуть уже столбики, иначе год/месяц не влезают в колонку. */
 .brigade-trend-chart .summary-trend-bar {
@@ -1225,7 +1226,7 @@ a.history-user-link:hover {
 
 .brigade-rank-bar {
     height: 100%;
-    background: var(--r-brand, #d6007f);
+    background: #c45c26;
     border-radius: inherit;
 }
 
@@ -1236,10 +1237,20 @@ a.history-user-link:hover {
 .brigade-rank-panel-head {
     display: flex;
     flex-wrap: wrap;
-    align-items: flex-end;
+    align-items: center;
     justify-content: space-between;
     gap: 0.5rem 1rem;
     margin-bottom: 0.75rem;
+}
+
+/* Гасим общую «карточную» рамку форм из app.css (.page-content form). */
+.brigade-rank-panel-head form.brigade-rank-sort {
+    margin: 0 0 0 auto;
+    padding: 0;
+    background: none;
+    border: 0;
+    box-shadow: none;
+    max-width: none;
 }
 
 .brigade-rank-panel-head .section-title {

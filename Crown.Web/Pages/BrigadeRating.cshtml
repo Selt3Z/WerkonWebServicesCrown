@@ -80,11 +80,14 @@
             .ThenBy(x => x.BrigadeName)
             .ToList();
     }
+    // Бригады с нулями в этих двух блоках не показываем.
     var hoursByBrigade = (d?.BrigadeRanking ?? [])
+        .Where(x => x.TotalHours > 0)
         .OrderByDescending(x => x.TotalHours)
         .ThenBy(x => x.BrigadeName)
         .ToList();
     var loadByBrigade = (d?.BrigadeRanking ?? [])
+        .Where(x => x.StoppageCount > 0 || x.UnresolvedRemarkCount > 0)
         .OrderByDescending(x => x.StoppageCount)
         .ThenByDescending(x => x.UnresolvedRemarkCount)
         .ToList();
@@ -292,7 +295,7 @@
         <section class="entity-panel mb-3">
             <div class="brigade-rank-panel-head">
                 <h2 class="section-title mb-0">Рейтинг бригад</h2>
-                <form method="get" class="list-filters mb-0">
+                <form method="get" class="brigade-rank-sort">
                     <input type="hidden" name="period" value="@Model.Period" />
                     @if (Model.Period == "custom")
                     {
@@ -307,13 +310,10 @@
                     {
                         <input type="hidden" name="month" value="@Model.Month" />
                     }
-                    <div class="filter-field filter-field-inline">
-                        <label class="form-label" for="br-sort">Сортировка</label>
-                        <select id="br-sort" class="form-select" name="sort" onchange="this.form.requestSubmit()">
-                            <option value="hours" selected="@(Model.Sort != "claims")">По часам простоя</option>
-                            <option value="claims" selected="@(Model.Sort == "claims")">По количеству нарушений</option>
-                        </select>
-                    </div>
+                    <select id="br-sort" class="form-select w-auto" name="sort" aria-label="Сортировка" onchange="this.form.requestSubmit()">
+                        <option value="hours" selected="@(Model.Sort != "claims")">По часам простоя</option>
+                        <option value="claims" selected="@(Model.Sort == "claims")">По количеству нарушений</option>
+                    </select>
                 </form>
             </div>
             @if (ranking.Count == 0)
