@@ -1,11 +1,28 @@
-﻿@page "/today"
+@page "/today"
 @model TodayModel
 @inject AppTime Time
 @{
-    ViewData["Title"] = "Сегодня";
+    ViewData["Title"] = Model.IsToday ? "Сегодня" : $"Сегодня · {Time.FormatDate(Model.SelectedDate)}";
 }
 
 <div class="dashboard-page">
+    <div class="schedule-date-toolbar schedule-date-corner">
+        <a class="btn btn-sm btn-outline-primary text-nowrap schedule-today-btn @(Model.IsToday ? "is-placeholder" : null)"
+           href="/today"
+           tabindex="@(Model.IsToday ? -1 : 0)"
+           aria-hidden="@(Model.IsToday ? "true" : null)">Сегодня</a>
+        <a class="btn btn-sm btn-outline-secondary" href="@Model.PrevDateHref" aria-label="Предыдущий день">←</a>
+        <form method="get" class="d-inline">
+            <input class="form-control schedule-date-input"
+                   type="date"
+                   name="date"
+                   value="@Model.DateInputValue"
+                   onchange="this.form.submit()"
+                   aria-label="Дата" />
+        </form>
+        <a class="btn btn-sm btn-outline-secondary" href="@Model.NextDateHref" aria-label="Следующий день">→</a>
+    </div>
+
     @if (!string.IsNullOrEmpty(Model.Error))
     {
         <div class="alert alert-danger">@Model.Error</div>
@@ -18,7 +35,7 @@
                 <div class="schedule-scroll">
                     @if (Model.Incoming.Count == 0)
                     {
-                        <p class="schedule-empty">Входящих заявок нет.</p>
+                        <p class="schedule-empty">@(Model.IsToday ? "Входящих заявок нет." : "На этот день входящих заявок нет.")</p>
                     }
                     else
                     {
@@ -80,7 +97,7 @@
                 <div class="schedule-scroll">
                     @if (Model.Outgoing.Count == 0)
                     {
-                        <p class="schedule-empty">Исходящих заявок нет.</p>
+                        <p class="schedule-empty">@(Model.IsToday ? "Исходящих заявок нет." : "На этот день исходящих заявок нет.")</p>
                     }
                     else
                     {
@@ -132,3 +149,4 @@
             </section>
         </div>
     }
+</div>

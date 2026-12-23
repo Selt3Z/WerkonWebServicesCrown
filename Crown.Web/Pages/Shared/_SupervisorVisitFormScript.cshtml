@@ -1,0 +1,145 @@
+@model Crown.Web.Pages.SupervisorVisitFormView
+@{
+    var actItemsJson = System.Text.Json.JsonSerializer.Serialize(
+        Model.ActItems.Select(a => new { id = a.Id, text = a.Text }));
+    var actSearchUrl = "/brigade-rating/supervisor-summary/edit?handler=CatalogSearch";
+    var measurePresetsJson = System.Text.Json.JsonSerializer.Serialize(Crown.Web.Pages.BrigadeRatingSupervisorSummaryEditModel.MeasurePresets);
+}
+
+<script>
+(() => {
+    const list = document.getElementById('violations-list');
+    const addBtn = document.getElementById('add-violation-row');
+    const actItems = @Html.Raw(actItemsJson);
+    const actSearchUrl = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(actSearchUrl));
+    const measurePresets = @Html.Raw(measurePresetsJson);
+    const savedUrl = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.SavedUrl));
+    const clientError = document.getElementById('sv-client-error');
+
+    if (savedUrl) {
+        history.replaceState(null, '', savedUrl);
+    }
+
+    function wireMeasures(row) {
+        const sel = row.querySelector('.sv-measures-preset');
+        const other = row.querySelector('.sv-measures-other');
+        if (!sel || !other) return;
+        const sync = () => {
+            if (sel.value === '__other__') other.classList.remove('d-none');
+            else other.classList.add('d-none');
+        };
+        sel.addEventListener('change', sync);
+        sync();
+    }
+
+    function mountPickers(scope) {
+        (scope || document).querySelectorAll('.catalog-picker[data-catalog="act"]').forEach(el => {
+            window.CrownCatalogPicker?.mount(el, { items: actItems, searchUrl: actSearchUrl });
+        });
+    }
+
+    function reindex() {
+        [...list.querySelectorAll('.sv-violation-row')].forEach((row, i) => {
+            row.dataset.row = String(i);
+            row.querySelectorAll('[name]').forEach(inp => {
+                inp.name = inp.name.replace(/Input\.Violations\[\d+]/, 'Input.Violations[' + i + ']');
+            });
+        });
+    }
+
+    list.querySelectorAll('.sv-violation-row').forEach(wireMeasures);
+    mountPickers(list);
+
+    list.addEventListener('click', (e) => {
+        const btn = e.target.closest('.remark-remove');
+        if (!btn) return;
+        const row = btn.closest('.sv-violation-row');
+        if (!row) return;
+        // Можно убрать все строки — факт визита остаётся, запись «без нарушений».
+        row.remove();
+        reindex();
+        renumberHeads();
+    });
+
+    function renumberHeads() {
+        [...list.querySelectorAll('.sv-violation-row')].forEach((row, i) => {
+            const head = row.querySelector('.sv-violation-head .form-label');
+            if (head) head.textContent = 'Нарушение ' + (i + 1);
+        });
+    }
+
+    addBtn?.addEventListener('click', () => {
+        const i = list.querySelectorAll('.sv-violation-row').length;
+        const opts = measurePresets.map(p => `<option value="${p}">${p}</option>`).join('');
+        const div = document.createElement('div');
+        div.className = 'sv-violation-row';
+        div.dataset.row = String(i);
+        div.innerHTML = `
+            <div class="sv-violation-head">
+                <span class="form-label mb-0">Нарушение ${i + 1}</span>
+                <button type="button" class="btn btn-outline-secondary btn-sm remark-remove" title="Убрать">×</button>
+            </div>
+            <div class="transport-form-grid brigade-add-form-grid">
+                <div class="mb-2" style="grid-column: 1 / -1;">
+                    <label class="form-label">Вид нарушения</label>
+                    <div class="catalog-picker remark-picker" data-catalog="act">
+                        <input type="hidden" class="catalog-picker-id remark-act" name="Input.Violations[${i}].ActItemId" value="" />
+                        <input type="hidden" class="catalog-picker-manual remark-ismanual" name="Input.Violations[${i}].IsManual" value="true" />
+                        <input class="form-control catalog-picker-input remark-text" name="Input.Violations[${i}].ViolationTypeText" value="" autocomplete="off" placeholder="Поиск или новый пункт…" />
+                    </div>
+                </div>
+                <div class="mb-2" style="grid-column: 1 / -1;">
+                    <label class="form-label">Описание</label>
+                    <input class="form-control" name="Input.Violations[${i}].Description" value="" />
+                </div>
+                <div class="mb-2">
+                    <label class="form-label">Принятые меры</label>
+                    <div class="sv-measures-wrap">
+                        <select class="form-select sv-measures-preset" name="Input.Violations[${i}].MeasuresTakenPreset">
+                            <option value="">— не указано —</option>
+                            ${opts}
+                            <option value="__other__">Другое…</option>
+                        </select>
+                        <input class="form-control sv-measures-other mt-1 d-none" name="Input.Violations[${i}].MeasuresTakenOther" value="" placeholder="Свой текст" />
+                    </div>
+                </div>
+                <div class="mb-2">
+                    <label class="form-label">Остановка, ч</label>
+                    <input class="form-control" type="number" step="0.01" min="0" name="Input.Violations[${i}].StopHours" value="0" />
+                </div>
+                <div class="mb-2">
+                    <label class="form-label">Штраф, ч</label>
+                    <input class="form-control" type="number" step="0.01" min="0" name="Input.Violations[${i}].PenaltyHours" value="0" />
+                </div>
+                <div class="mb-2" style="grid-column: 1 / -1;">
+                    <label class="form-label">Предложения по устранению</label>
+                    <input class="form-control" name="Input.Violations[${i}].FixProposal" value="" />
+                </div>
+                <div class="mb-2" style="grid-column: 1 / -1;">
+                    <label class="form-label">Примечание</label>
+                    <input class="form-control" name="Input.Violations[${i}].Note" value="" />
+                </div>
+            </div>`;
+        list.appendChild(div);
+        wireMeasures(div);
+        mountPickers(div);
+    });
+
+    document.getElementById('sv-form')?.addEventListener('submit', (e) => {
+        const btn = e.submitter;
+        if (btn?.getAttribute('formaction')?.includes('Delete')) {
+            if (!confirm(btn.getAttribute('data-confirm') || 'Удалить?')) {
+                e.preventDefault();
+            }
+            return;
+        }
+        clientError?.classList.add('d-none');
+        const brigade = document.getElementById('sv-brigade-select')?.value;
+        if (!brigade) {
+            e.preventDefault();
+            clientError.textContent = 'Выберите бригаду.';
+            clientError.classList.remove('d-none');
+        }
+    });
+})();
+</script>

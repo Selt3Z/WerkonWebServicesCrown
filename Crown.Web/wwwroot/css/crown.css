@@ -1599,6 +1599,61 @@ a.brigade-top-detail-link:hover {
     object-fit: contain;
 }
 
+/* Красная лампочка у «Заявки» и «Обращения» в боковом меню. */
+/* overflow из .nav-menu-text обрезал свечение справа. */
+.nav-menu-text:has(> .nav-lamp) {
+    overflow: visible;
+    /* flex центрирует точку по высоте строки; vertical-align: middle равнялся по строчным буквам. */
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+}
+
+.nav-menu-text > .nav-lamp {
+    display: inline-block;
+    width: 0.5rem;
+    height: 0.5rem;
+    flex-shrink: 0;
+    /* Segoe UI: середина заглавной «О» на 1px ниже середины строки (flex делит отступ пополам). */
+    margin-top: 2px;
+    border-radius: 50%;
+    background: #ff3b30;
+    box-shadow: 0 0 5px 1px rgba(255, 59, 48, 0.75);
+}
+
+.pbiot-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-left: auto;
+}
+
+/* Тот же btn-logout, что в titlebar, но шапка теста светлая. */
+.pbiot-header .btn-logout {
+    color: var(--r-text);
+    background: var(--r-surface-muted, rgba(0, 0, 0, 0.04));
+    border-color: var(--r-border);
+    box-shadow: none;
+}
+
+.pbiot-header .btn-logout:hover {
+    background: var(--r-surface, rgba(0, 0, 0, 0.08));
+    color: var(--r-text);
+}
+
+.pbiot-dialog {
+    width: min(22rem, calc(100vw - 2rem));
+    padding: 1rem;
+    border: 1px solid var(--r-border, #d8dee6);
+    border-radius: 6px;
+    background: var(--r-surface, #fff);
+    color: var(--r-text, #212529);
+}
+
+.pbiot-dialog::backdrop {
+    background: rgba(0, 0, 0, 0.45);
+}
+
 .pbiot-timer {
     position: sticky;
     top: 0;

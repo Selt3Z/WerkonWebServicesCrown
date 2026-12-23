@@ -37,13 +37,19 @@ public static class AppSettingsDefaults
     /// <summary>7 суток: тот же потолок, что раньше давали 168 часов.</summary>
     public const int MaxRequestIgnoreCheckMinutes = 10080;
 
-    /// <summary>Пауза между запусками фоновой проверки, минут.</summary>
     public const int PbiotDurationMinutes = 20;
 
     public const int MinPbiotDurationMinutes = 1;
 
     public const int MaxPbiotDurationMinutes = 180;
 
+    public const int PbiotMaxErrors = 5;
+
+    public const int MinPbiotMaxErrors = 0;
+
+    public const int MaxPbiotMaxErrors = 100;
+
+    /// <summary>Пауза между запусками фоновой проверки, минут.</summary>
     public const int RequestIgnoreCheckIntervalMinutes = 5;
 
     public const int MinRequestIgnoreCheckIntervalMinutes = 1;

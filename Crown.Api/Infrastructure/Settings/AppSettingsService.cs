@@ -292,6 +292,26 @@ public sealed class AppSettingsService
         await SaveAndReturnIntAsync(AppSettingKeys.PbiotDurationMinutes, minutes, cancellationToken);
     }
 
+    public async Task<int> GetPbiotMaxErrorsAsync(CancellationToken cancellationToken = default)
+    {
+        var stored = await GetSettingValueAsync(AppSettingKeys.PbiotMaxErrors, cancellationToken);
+        return ParseBoundedInt(
+            stored,
+            AppSettingsDefaults.PbiotMaxErrors,
+            AppSettingsDefaults.MinPbiotMaxErrors,
+            AppSettingsDefaults.MaxPbiotMaxErrors);
+    }
+
+    public async Task SetPbiotMaxErrorsAsync(int maxErrors, CancellationToken cancellationToken = default)
+    {
+        if (maxErrors < AppSettingsDefaults.MinPbiotMaxErrors || maxErrors > AppSettingsDefaults.MaxPbiotMaxErrors)
+        {
+            throw new ArgumentException("Invalid PBiOT max errors.");
+        }
+
+        await SaveAndReturnIntAsync(AppSettingKeys.PbiotMaxErrors, maxErrors, cancellationToken);
+    }
+
     /// <summary>Окна подачи плановых заявок бригадой (локальное AppTimeZone).</summary>
     public async Task<(TimeOnly MorningStart, TimeOnly MorningEnd, TimeOnly EveningStart, TimeOnly EveningEnd)>
         GetBrigadePlannedWindowsAsync(CancellationToken cancellationToken = default)

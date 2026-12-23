@@ -69,6 +69,21 @@ public sealed class PbiotSettingsController(
         return await SettingsAsync(cancellationToken);
     }
 
+    [HttpPut("max-errors")]
+    public async Task<ActionResult<PbiotSettingsResponse>> SetMaxErrors(
+        [FromBody] UpdatePbiotMaxErrorsRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (request.MaxErrors is not (>= AppSettingsDefaults.MinPbiotMaxErrors
+            and <= AppSettingsDefaults.MaxPbiotMaxErrors))
+        {
+            return BadRequest(ApiErrors.FromCode(ApiErrorCodes.PbiotMaxErrorsInvalid));
+        }
+
+        await settings.SetPbiotMaxErrorsAsync(request.MaxErrors.Value, cancellationToken);
+        return await SettingsAsync(cancellationToken);
+    }
+
     [HttpPost("questions/preview")]
     [Consumes("multipart/form-data")]
     [RequestSizeLimit(SpreadsheetImportFileHelper.MaxFileBytes + 1024 * 1024)]
@@ -138,6 +153,7 @@ public sealed class PbiotSettingsController(
         UserName = PbiotAccount.UserName,
         PasswordSet = await accounts.IsPasswordSetAsync(cancellationToken),
         QuestionCount = quiz.GetQuestionCount(),
-        DurationMinutes = await settings.GetPbiotDurationMinutesAsync(cancellationToken)
+        DurationMinutes = await settings.GetPbiotDurationMinutesAsync(cancellationToken),
+        MaxErrors = await settings.GetPbiotMaxErrorsAsync(cancellationToken)
     };
 }

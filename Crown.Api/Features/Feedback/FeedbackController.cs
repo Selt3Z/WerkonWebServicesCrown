@@ -295,6 +295,12 @@ public sealed class FeedbackController(
         }).ToList());
     }
 
+    /// <summary>Есть ли обращения, ждущие ответа поддержки (лампочка в боковом меню админа).</summary>
+    [HttpGet("awaiting")]
+    [Authorize(Roles = AppRoles.Administrator)]
+    public async Task<ActionResult<bool>> HasAwaiting(CancellationToken cancellationToken) =>
+        await db.FeedbackReports.AsNoTracking().AnyAsync(x => x.AwaitingStaff, cancellationToken);
+
     /// <summary>Обращения текущего пользователя (не админский список).</summary>
     [HttpGet("mine")]
     public async Task<ActionResult<List<FeedbackListItemResponse>>> ListMine(

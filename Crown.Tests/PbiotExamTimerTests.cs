@@ -17,10 +17,10 @@ public sealed class PbiotExamTimerTests
     public void BeforeDeadline_AllAnswersRequired()
     {
         var (quiz, clock) = Create(questions: 6);
-        quiz.Start(PbiotTestData.Candidate());
+        var id = Start(quiz);
         clock.Now = clock.Now.AddMinutes(19);
 
-        Assert.Throws<PbiotQuizException>(() => quiz.Submit(Answers(1)));
+        Assert.Throws<PbiotQuizException>(() => quiz.Submit(id, Answers(1)));
     }
 
     [Theory]
@@ -29,10 +29,10 @@ public sealed class PbiotExamTimerTests
     public void AtDeadline_PartialAnswersAccepted_FiveErrorsAllowed(int answered, bool passed)
     {
         var (quiz, clock) = Create(questions: 6);
-        quiz.Start(PbiotTestData.Candidate());
+        var id = Start(quiz);
         clock.Now = clock.Now.AddMinutes(20);
 
-        var result = quiz.Submit(Answers(answered));
+        var result = quiz.Submit(id, Answers(answered));
 
         Assert.Equal(answered, result.CorrectCount);
         Assert.Equal(passed, result.Passed);
@@ -42,11 +42,11 @@ public sealed class PbiotExamTimerTests
     public void LongAfterDeadline_AnswersIgnored_AndImportNotBlocked()
     {
         var (quiz, clock) = Create(questions: 6);
-        quiz.Start(PbiotTestData.Candidate());
+        var id = Start(quiz);
         clock.Now = clock.Now.AddMinutes(30);
 
         Assert.False(quiz.HasActiveAttempt());
-        Assert.Equal(0, quiz.Submit(Answers(6)).CorrectCount);
+        Assert.Equal(0, quiz.Submit(id, Answers(6)).CorrectCount);
     }
 
     [Fact]
@@ -56,12 +56,41 @@ public sealed class PbiotExamTimerTests
         var first = quiz.Start(PbiotTestData.Candidate());
         clock.Now = clock.Now.AddMinutes(5);
 
-        Assert.Equal(first.StartedAtUtc, quiz.Start(PbiotTestData.Candidate()).StartedAtUtc);
-        Assert.Equal(15 * 60, quiz.GetQuiz().RemainingSeconds);
+        Assert.Equal(first.AttemptId, Start(quiz));
+        Assert.Equal(15 * 60, quiz.GetQuiz(first.AttemptId).RemainingSeconds);
+        Assert.NotEqual(first.AttemptId, Start(quiz, "Петров Пётр"));
+    }
 
-        var other = PbiotTestData.Candidate();
-        other.FullName = "Петров Пётр";
-        Assert.Equal(clock.Now, quiz.Start(other).StartedAtUtc);
+    [Fact]
+    public void ConcurrentAttempts_DoNotAffectEachOther()
+    {
+        var (quiz, _) = Create(questions: 1);
+        var first = Start(quiz);
+        var second = Start(quiz, "Петров Пётр");
+        var third = Start(quiz, "Сидоров Сидор");
+
+        quiz.Cancel(third);
+        var secondResult = quiz.Submit(second, Answers(1));
+
+        Assert.Equal("Петров Пётр", secondResult.FullName);
+        Assert.Equal("Иванов Иван", quiz.GetActiveCandidateName(first));
+        Assert.Null(quiz.GetResult(first));
+        Assert.Equal("Иванов Иван", quiz.Submit(first, Answers(1)).FullName);
+        Assert.Equal("Петров Пётр", quiz.GetResult(second)?.FullName);
+        Assert.Throws<PbiotQuizException>(() => quiz.GetQuiz(third));
+    }
+
+    [Fact]
+    public void MaxErrors_IsFixedAtStart()
+    {
+        var (quiz, clock) = Create(questions: 2);
+        var strict = quiz.Start(PbiotTestData.Candidate(), maxErrors: 0).AttemptId;
+        clock.Now = clock.Now.AddMinutes(20);
+
+        var result = quiz.Submit(strict, Answers(1));
+
+        Assert.False(result.Passed);
+        Assert.Equal(0, result.MaxErrors);
     }
 
     [Fact]
@@ -78,11 +107,11 @@ public sealed class PbiotExamTimerTests
     public void TextAnswer_IsReturnedForProctor_AndNotScored()
     {
         var (quiz, _) = Create(questions: 2, textQuestion: true);
-        quiz.Start(PbiotTestData.Candidate());
+        var id = Start(quiz);
         var answers = Answers(2);
         answers["t1"] = "  Остановить работы  ";
 
-        var result = quiz.Submit(answers);
+        var result = quiz.Submit(id, answers);
 
         Assert.Equal(2, result.CorrectCount);
         Assert.Equal(2, result.QuestionCount);
@@ -99,11 +128,18 @@ public sealed class PbiotExamTimerTests
     public void MultipleChoice_ScoresOnlyExactSet(string chosen, int correct)
     {
         var (quiz, _) = Create(questions: 0, multiple: true);
-        quiz.Start(PbiotTestData.Candidate());
+        var id = Start(quiz);
 
-        var result = quiz.Submit(new Dictionary<string, string> { ["m1"] = chosen });
+        var result = quiz.Submit(id, new Dictionary<string, string> { ["m1"] = chosen });
 
         Assert.Equal(correct, result.CorrectCount);
+    }
+
+    private static Guid Start(PbiotQuizService quiz, string fullName = "Иванов Иван")
+    {
+        var request = PbiotTestData.Candidate();
+        request.FullName = fullName;
+        return quiz.Start(request).AttemptId;
     }
 
     private static Dictionary<string, string> Answers(int count) =>

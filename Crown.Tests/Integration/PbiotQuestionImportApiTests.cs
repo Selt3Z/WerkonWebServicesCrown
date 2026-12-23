@@ -57,12 +57,14 @@ public sealed class PbiotQuestionImportApiTests
 
         using var candidate = CreateCookieClient(factory);
         await LoginAsync(candidate, CrownApiFactory.PbiotUserName, CrownApiFactory.PbiotPassword);
-        Assert.Equal(HttpStatusCode.OK, (await candidate.PostAsJsonAsync("/api/pbiot/start", PbiotTestData.Candidate())).StatusCode);
-        var quiz = await candidate.GetFromJsonAsync<PbiotQuizResponse>("/api/pbiot/quiz");
+        var start = await candidate.PostAsJsonAsync("/api/pbiot/start", PbiotTestData.Candidate());
+        Assert.Equal(HttpStatusCode.OK, start.StatusCode);
+        var quizUrl = $"/api/pbiot/quiz?attemptId={(await start.Content.ReadFromJsonAsync<PbiotStartResponse>())!.AttemptId}";
+        var quiz = await candidate.GetFromJsonAsync<PbiotQuizResponse>(quizUrl);
         Assert.NotNull(quiz);
         Assert.Equal(2, quiz.Questions.Count);
         Assert.Equal("Импортированный вопрос 1?", quiz.Questions[0].Text);
-        Assert.DoesNotContain("correctOptionId", await (await candidate.GetAsync("/api/pbiot/quiz")).Content.ReadAsStringAsync(), StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("correctOptionId", await (await candidate.GetAsync(quizUrl)).Content.ReadAsStringAsync(), StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

@@ -1,6 +1,13 @@
+@inject Crown.Web.Services.CrownApiClient Api
 @{
     var path = Context.Request.Path.Value ?? "/";
     var isAdmin = User.IsInRole(AppRoles.Administrator);
+    // Лампочка только админу; ошибка API её просто не показывает.
+    var hasNewFeedback = isAdmin
+        && (await Api.GetAsync<bool>("api/feedback/awaiting", Context.RequestAborted)).Data;
+    // Исполнителем может быть только «Подразделение», остальных не опрашиваем.
+    var hasUnseenRequests = User.IsInRole(AppRoles.Department)
+        && (await Api.GetAsync<bool>("api/requests/unseen", Context.RequestAborted)).Data;
     var isStaff = isAdmin || User.IsInRole(AppRoles.Dispatcher);
     var canManageEquipment = isStaff
         || User.FindFirst(CrownAuthHandler.CanManageEquipmentClaim)?.Value == "1";
@@ -73,17 +80,17 @@
                             <span class="nav-menu-text">Сегодня</span>
                         </a>
                     </div>
-                    <div class="nav-item">
-                        <a class="nav-link @Active("/calendar")" href="/calendar">
-                            <span class="bi bi-calendar-week-nav-menu nav-menu-icon" aria-hidden="true"></span>
-                            <span class="nav-menu-text">Календарь</span>
-                        </a>
-                    </div>
                 }
                 <div class="nav-item">
                     <a class="nav-link @requestsActive" href="/">
                         <span class="bi bi-clipboard-check-nav-menu nav-menu-icon" aria-hidden="true"></span>
-                        <span class="nav-menu-text">Заявки</span>
+                        <span class="nav-menu-text">
+                            Заявки
+                            @if (hasUnseenRequests)
+                            {
+                                <span class="nav-lamp" role="img" aria-label="есть новые" title="Есть непросмотренные заявки"></span>
+                            }
+                        </span>
                     </a>
                 </div>
                 <div class="nav-item">
@@ -213,7 +220,13 @@
                         <div class="nav-item">
                             <a class="nav-link @(path.StartsWith("/admin/feedback", StringComparison.Ordinal) ? "active" : "")" href="/admin/feedback">
                                 <span class="bi bi-inbox-nav-menu nav-menu-icon" aria-hidden="true"></span>
-                                <span class="nav-menu-text">Обращения</span>
+                                <span class="nav-menu-text">
+                                    Обращения
+                                    @if (hasNewFeedback)
+                                    {
+                                        <span class="nav-lamp" role="img" aria-label="есть новые" title="Есть обращения, ждущие ответа"></span>
+                                    }
+                                </span>
                             </a>
                         </div>
                         <div class="nav-item">

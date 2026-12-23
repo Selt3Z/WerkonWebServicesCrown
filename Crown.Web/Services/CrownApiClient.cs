@@ -80,6 +80,7 @@ public sealed class CrownApiClient
                     mediaType: null,
                     options: JsonOptions)
             };
+            ForwardClientIp(request);
 
             using var response = await _http.SendAsync(request, ct);
             var body = await response.Content.ReadAsStringAsync(ct);
@@ -259,7 +260,20 @@ public sealed class CrownApiClient
             request.Headers.TryAddWithoutValidation(HeaderNames.Cookie, cookies);
         }
 
+        ForwardClientIp(request);
         return request;
+    }
+
+    /// <summary>
+    /// Иначе API видит адрес контейнера Web и лимит попыток входа становится общим на всех.
+    /// RemoteIpAddress уже разобран UseForwardedHeaders из заголовка Caddy; входящий X-Forwarded-For не копируем.
+    /// </summary>
+    private void ForwardClientIp(HttpRequestMessage request)
+    {
+        if (Ctx?.Connection.RemoteIpAddress is { } ip)
+        {
+            request.Headers.TryAddWithoutValidation("X-Forwarded-For", ip.ToString());
+        }
     }
 
     /// <summary>

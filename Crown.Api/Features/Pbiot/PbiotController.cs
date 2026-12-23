@@ -20,13 +20,30 @@ public sealed class PbiotController(
     UserManager<ApplicationUser> userManager) : ControllerBase
 {
     [HttpGet("info")]
-    public async Task<ActionResult<PbiotExamInfoResponse>> GetInfo(CancellationToken cancellationToken) =>
-        new PbiotExamInfoResponse
+    public async Task<ActionResult<PbiotExamInfoResponse>> GetInfo(Guid? attemptId, CancellationToken cancellationToken)
+    {
+        var name = attemptId is { } id ? quiz.GetActiveCandidateName(id) : null;
+        return new PbiotExamInfoResponse
         {
             Positions = [.. PbiotQuizService.Positions],
             DurationMinutes = await settings.GetPbiotDurationMinutesAsync(cancellationToken),
-            MaxErrors = PbiotQuizService.MaxErrors
+            MaxErrors = await settings.GetPbiotMaxErrorsAsync(cancellationToken),
+            ActiveAttemptId = name is null ? null : attemptId,
+            ActiveCandidateName = name
         };
+    }
+
+    [HttpPost("cancel")]
+    public async Task<IActionResult> Cancel([FromBody] PbiotCancelRequest request)
+    {
+        if (!await IsProctorPasswordAsync(request.Password))
+        {
+            return BadRequest(ApiErrors.FromCode(ApiErrorCodes.PbiotJournalPasswordInvalid));
+        }
+
+        quiz.Cancel(request.AttemptId);
+        return NoContent();
+    }
 
     [HttpPost("start")]
     public async Task<ActionResult<PbiotStartResponse>> Start(
@@ -34,9 +51,10 @@ public sealed class PbiotController(
         CancellationToken cancellationToken)
     {
         var duration = await settings.GetPbiotDurationMinutesAsync(cancellationToken);
+        var maxErrors = await settings.GetPbiotMaxErrorsAsync(cancellationToken);
         try
         {
-            return quiz.Start(request, duration);
+            return quiz.Start(request, duration, maxErrors);
         }
         catch (PbiotQuizException ex)
         {
@@ -45,11 +63,11 @@ public sealed class PbiotController(
     }
 
     [HttpGet("quiz")]
-    public ActionResult<PbiotQuizResponse> GetQuiz()
+    public ActionResult<PbiotQuizResponse> GetQuiz(Guid attemptId)
     {
         try
         {
-            return quiz.GetQuiz();
+            return quiz.GetQuiz(attemptId);
         }
         catch (PbiotQuizException ex)
         {
@@ -62,7 +80,7 @@ public sealed class PbiotController(
     {
         try
         {
-            return quiz.Submit(request.Answers);
+            return quiz.Submit(request.AttemptId, request.Answers);
         }
         catch (PbiotQuizException ex)
         {
@@ -77,8 +95,7 @@ public sealed class PbiotController(
     [HttpPost("journal")]
     public async Task<ActionResult<PbiotJournalResponse>> GetJournal([FromBody] PbiotJournalRequest request)
     {
-        var user = await userManager.GetUserAsync(User);
-        if (user is null || !await userManager.CheckPasswordAsync(user, request.Password ?? string.Empty))
+        if (!await IsProctorPasswordAsync(request.Password))
         {
             return BadRequest(ApiErrors.FromCode(ApiErrorCodes.PbiotJournalPasswordInvalid));
         }
@@ -92,14 +109,21 @@ public sealed class PbiotController(
     }
 
     [HttpGet("result")]
-    public ActionResult<PbiotResultResponse> GetResult()
+    public ActionResult<PbiotResultResponse> GetResult(Guid attemptId)
     {
-        var result = quiz.GetLastResult();
+        var result = quiz.GetResult(attemptId);
         if (result is null)
         {
             return BadRequest(ApiErrors.FromCode(ApiErrorCodes.PbiotNotStarted));
         }
 
         return result;
+    }
+
+    // Проктор знает пароль учётки test, кандидат — нет.
+    private async Task<bool> IsProctorPasswordAsync(string? password)
+    {
+        var user = await userManager.GetUserAsync(User);
+        return user is not null && await userManager.CheckPasswordAsync(user, password ?? string.Empty);
     }
 }

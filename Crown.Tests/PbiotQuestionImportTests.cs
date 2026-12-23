@@ -90,7 +90,7 @@ public sealed class PbiotQuestionImportTests
         Assert.Equal(1, quiz.GetQuestionCount());
         var start = quiz.Start(Integration.PbiotTestData.Candidate());
         Assert.Equal(1, start.QuestionCount);
-        var question = quiz.GetQuiz().Questions.Single();
+        var question = quiz.GetQuiz(start.AttemptId).Questions.Single();
         Assert.Equal("Новый вопрос?", question.Text);
         Assert.Equal(2, question.Options.Count);
     }

@@ -7,6 +7,20 @@ using Microsoft.AspNetCore.Mvc.RazorPages;
 
 namespace Crown.Web.Pages;
 
+/// <summary>Данные для общей разметки формы визита (страница «Добавить» и страница правки визита).</summary>
+public sealed record SupervisorVisitFormView(
+    BrigadeRatingSupervisorSummaryEditModel.VisitFormInput Input,
+    IReadOnlyList<BrigadeParticipant> Brigades,
+    IReadOnlyList<StoppageActItem> ActItems,
+    Guid? Id = null,
+    string? SavedUrl = null,
+    bool Hidden = false)
+{
+    public bool IsEdit => Id is not null;
+
+    public string CancelUrl => "/brigade-rating/supervisor-summary";
+}
+
 /// <summary>Форма визита супервайзера + нарушения (catalog-picker пунктов акта).</summary>
 [Authorize]
 public sealed class BrigadeRatingSupervisorSummaryEditModel(CrownApiClient api, AppTime time) : PageModel
@@ -34,9 +48,11 @@ public sealed class BrigadeRatingSupervisorSummaryEditModel(CrownApiClient api, 
 
     public bool IsEdit => Id is not null;
 
-    public string PageTitle => IsEdit ? "Визит супервайзера" : "Новый визит супервайзера";
+    public string PageTitle => IsEdit ? "Визит супервайзера" : "Добавить";
 
     public string CancelUrl => "/brigade-rating/supervisor-summary";
+
+    public SupervisorVisitFormView FormView => new(Input, Brigades, ActItems, Id, SavedUrl);
 
     public string TodayIso => time.GetToday().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
@@ -75,11 +91,8 @@ public sealed class BrigadeRatingSupervisorSummaryEditModel(CrownApiClient api, 
         }
         else
         {
-            Input.VisitDate = time.GetToday();
-            if (Input.Violations.Count == 0)
-            {
-                Input.Violations.Add(new ViolationFormRow());
-            }
+            // Новый визит заводится на общей форме «Добавить».
+            return Redirect("/brigade-rating/stoppage?type=supervisor");
         }
 
         return await RenderAsync();

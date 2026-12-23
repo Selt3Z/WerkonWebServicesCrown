@@ -1,4 +1,5 @@
-﻿using Crown.Web.Models;
+using System.Globalization;
+using Crown.Web.Models;
 using Crown.Web.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -6,16 +7,28 @@ using Microsoft.AspNetCore.Mvc.RazorPages;
 
 namespace Crown.Web.Pages;
 
+/// <summary>«Сегодня»: личная очередь заявок с выбором даты.</summary>
 [Authorize]
-public sealed class TodayModel(CrownApiClient api) : PageModel
+public sealed class TodayModel(CrownApiClient api, AppTime time) : PageModel
 {
-    public DateOnly Date { get; private set; }
+    [BindProperty(SupportsGet = true)]
+    public string? Date { get; set; }
+
+    public DateOnly SelectedDate { get; private set; }
+
+    public bool IsToday { get; private set; }
 
     public List<ServiceRequestListItem> Incoming { get; private set; } = [];
 
     public List<ServiceRequestListItem> Outgoing { get; private set; } = [];
 
     public string? Error { get; private set; }
+
+    public string DateInputValue => SelectedDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    public string PrevDateHref => $"/today?date={SelectedDate.AddDays(-1):yyyy-MM-dd}";
+
+    public string NextDateHref => $"/today?date={SelectedDate.AddDays(1):yyyy-MM-dd}";
 
     public async Task<IActionResult> OnGetAsync()
     {
@@ -25,7 +38,29 @@ public sealed class TodayModel(CrownApiClient api) : PageModel
             return Redirect("/");
         }
 
-        var result = await api.GetAsync<TodayRequestsResponse>("api/requests/today", HttpContext.RequestAborted);
+        var today = time.GetToday();
+        if (string.IsNullOrWhiteSpace(Date) || !DateOnly.TryParse(Date, CultureInfo.InvariantCulture, out var parsed))
+        {
+            SelectedDate = today;
+        }
+        else
+        {
+            SelectedDate = parsed;
+        }
+
+        IsToday = SelectedDate == today;
+
+        // Канонический URL без ?date= для сегодня.
+        if (IsToday && !string.IsNullOrWhiteSpace(Date))
+        {
+            return Redirect("/today");
+        }
+
+        var url = IsToday
+            ? "api/requests/today"
+            : UiHelpers.BuildUrl("api/requests/today", ("date", SelectedDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)));
+
+        var result = await api.GetAsync<TodayRequestsResponse>(url, HttpContext.RequestAborted);
         if (result.IsUnauthorized)
         {
             return Challenge();
@@ -33,11 +68,12 @@ public sealed class TodayModel(CrownApiClient api) : PageModel
 
         if (!result.Ok || result.Data is null)
         {
-            Error = result.Error ?? "Не удалось загрузить очередь на сегодня.";
+            Error = result.Error ?? "Не удалось загрузить очередь на день.";
             return Page();
         }
 
-        Date = result.Data.Date;
+        SelectedDate = result.Data.Date;
+        IsToday = SelectedDate == today;
         Incoming = result.Data.Incoming;
         Outgoing = result.Data.Outgoing;
         return Page();

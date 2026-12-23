@@ -17,9 +17,12 @@ public sealed class PbiotDoneModel(CrownApiClient api, AppTime appTime) : PageMo
 
     public string? Error { get; private set; }
 
-    public async Task<IActionResult> OnGetAsync()
+    public async Task<IActionResult> OnGetAsync(Guid? attempt)
     {
-        var result = await api.GetAsync<PbiotResultResponse>("api/pbiot/result", HttpContext.RequestAborted);
+        attempt ??= PbiotAttemptCookie.Get(HttpContext);
+        var result = await api.GetAsync<PbiotResultResponse>(
+            $"api/pbiot/result?attemptId={attempt ?? Guid.Empty}",
+            HttpContext.RequestAborted);
         if (result.IsUnauthorized)
         {
             return Challenge();

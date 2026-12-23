@@ -37,15 +37,21 @@
     </div>
 </form>
 
-<form method="post" asp-page-handler="Duration" class="form-panel crown-form">
+<form method="post" asp-page-handler="Limits" class="form-panel crown-form">
     <div class="mb-2">
         <label class="form-label" for="pbiot-duration">Продолжительность теста, минут</label>
         <input class="form-control" type="number" id="pbiot-duration" name="DurationMinutes"
                value="@Model.DurationMinutes" min="1" max="180" required />
         <div class="form-text">От 1 до 180. Уже идущая попытка заканчивается по прежнему времени.</div>
     </div>
+    <div class="mb-2">
+        <label class="form-label" for="pbiot-max-errors">Допустимо ошибок</label>
+        <input class="form-control" type="number" id="pbiot-max-errors" name="MaxErrors"
+               value="@Model.MaxErrors" min="0" max="100" required />
+        <div class="form-text">От 0 до 100. Уже идущая попытка оценивается по прежнему числу.</div>
+    </div>
     <div class="crown-form-actions">
-        <button type="submit" class="btn btn-primary">Сохранить время</button>
+        <button type="submit" class="btn btn-primary">Сохранить</button>
     </div>
 </form>
 

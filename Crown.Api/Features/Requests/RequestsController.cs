@@ -323,6 +323,26 @@ public sealed class RequestsController : ControllerBase
             IsArchived = x.IsArchived
         };
 
+    /// <summary>
+    /// Лампочка в меню: есть ли у меня как исполнителя непросмотренные заявки, ещё требующие действия.
+    /// Архив режется query filter.
+    /// </summary>
+    [HttpGet("unseen")]
+    public async Task<ActionResult<bool>> HasUnseen(CancellationToken cancellationToken)
+    {
+        var userId = GetUserId();
+        if (userId is null)
+        {
+            return Unauthorized();
+        }
+
+        return await _db.ServiceRequests.AsNoTracking().AnyAsync(
+            x => x.ExecutorUserId == userId
+                 && !x.Acknowledged
+                 && x.Status == ServiceRequestStatus.Submitted,
+            cancellationToken);
+    }
+
     [HttpGet("{id:long}")]
     public async Task<ActionResult<ServiceRequestDetailResponse>> GetById(
         long id,

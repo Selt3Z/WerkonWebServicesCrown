@@ -12,6 +12,13 @@ public sealed class PbiotRunModel(CrownApiClient api) : PageModel
     [BindProperty]
     public Dictionary<string, string> Answers { get; set; } = new(StringComparer.Ordinal);
 
+    // Из адреса или скрытого поля: у каждой вкладки своя попытка. Без параметра — последняя из cookie.
+    [BindProperty(Name = "attempt", SupportsGet = true)]
+    public Guid? AttemptId { get; set; }
+
+    [BindProperty]
+    public string? Password { get; set; }
+
     public PbiotQuizResponse? Quiz { get; private set; }
 
     public string? Error { get; private set; }
@@ -26,7 +33,8 @@ public sealed class PbiotRunModel(CrownApiClient api) : PageModel
         var load = await LoadQuizAsync();
         if (Quiz is null)
         {
-            return load;
+            // Уже отправлен из другой вкладки — покажем результат; отменён — done вернёт на старт.
+            return load is RedirectResult ? Redirect($"/pbiot/done?attempt={AttemptId}") : load;
         }
 
         // Полноту ответов проверяет API: по истечении времени принимается и неполная форма.
@@ -43,7 +51,7 @@ public sealed class PbiotRunModel(CrownApiClient api) : PageModel
 
         var result = await api.PostAsync<PbiotResultResponse>(
             "api/pbiot/submit",
-            new PbiotSubmitRequest { Answers = filled },
+            new PbiotSubmitRequest { AttemptId = Quiz.AttemptId, Answers = filled },
             HttpContext.RequestAborted);
 
         if (result.IsUnauthorized)
@@ -57,12 +65,33 @@ public sealed class PbiotRunModel(CrownApiClient api) : PageModel
             return Page();
         }
 
-        return Redirect("/pbiot/done");
+        return Redirect($"/pbiot/done?attempt={Quiz.AttemptId}");
+    }
+
+    // Вызывается из диалога в шапке через fetch: при неверном пароле заполненные ответы не теряются.
+    public async Task<IActionResult> OnPostCancelAsync()
+    {
+        var result = await api.PostAsync<NoContent>(
+            "api/pbiot/cancel",
+            new PbiotCancelRequest { AttemptId = AttemptId ?? Guid.Empty, Password = Password },
+            HttpContext.RequestAborted);
+
+        if (result.IsUnauthorized)
+        {
+            return Challenge();
+        }
+
+        return result.Ok
+            ? new OkResult()
+            : new JsonResult(new { message = result.Error }) { StatusCode = 400 };
     }
 
     private async Task<IActionResult> LoadQuizAsync()
     {
-        var result = await api.GetAsync<PbiotQuizResponse>("api/pbiot/quiz", HttpContext.RequestAborted);
+        AttemptId ??= PbiotAttemptCookie.Get(HttpContext);
+        var result = await api.GetAsync<PbiotQuizResponse>(
+            $"api/pbiot/quiz?attemptId={AttemptId ?? Guid.Empty}",
+            HttpContext.RequestAborted);
         if (result.IsUnauthorized)
         {
             return Challenge();

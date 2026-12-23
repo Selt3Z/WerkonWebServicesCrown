@@ -60,4 +60,6 @@ public static class AppSettingKeys
     public const string PbiotPasswordSet = "PbiotPasswordSet";
 
     public const string PbiotDurationMinutes = "PbiotDurationMinutes";
+
+    public const string PbiotMaxErrors = "PbiotMaxErrors";
 }

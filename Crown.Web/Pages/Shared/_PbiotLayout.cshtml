@@ -4,6 +4,8 @@
     {
         theme = "light";
     }
+    // Задаётся страницей, пока идёт тест: тогда в шапке есть «Отменить».
+    var attemptId = ViewData["PbiotAttemptId"] as Guid?;
 }
 <!DOCTYPE html>
 <html lang="ru" data-theme="@theme">
@@ -22,10 +24,69 @@
     <header class="pbiot-header">
         <img class="pbiot-logo" src="/brand-logo" alt="Логотип"
              onerror="this.onerror=null;this.src='@Url.Content("~/images/fulllogo.png")';" />
+        <div class="pbiot-header-actions">
+            @if (attemptId is not null)
+            {
+                <button type="button" class="btn btn-outline-danger btn-sm"
+                        onclick="document.getElementById('pbiot-cancel').showModal();">Отменить тестирование</button>
+            }
+            <form method="post" asp-page="/Logout">
+                <button type="submit" class="btn-logout" title="Выйти" aria-label="Выйти">
+                    <svg class="btn-logout-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M16 17l5-5-5-5M21 12H9" />
+                    </svg>
+                </button>
+            </form>
+        </div>
     </header>
     <main class="pbiot-main">
         @RenderBody()
     </main>
 </div>
+@if (attemptId is not null)
+{
+    <dialog class="pbiot-dialog" id="pbiot-cancel">
+        <form method="post" asp-page="/PbiotRun" asp-page-handler="Cancel" id="pbiot-cancel-form" autocomplete="off">
+            <h2 class="section-title">Отмена тестирования</h2>
+            <input type="hidden" name="attempt" value="@attemptId" />
+            <div class="mb-2">
+                <label class="form-label" for="pbiot-cancel-password">Пароль проктора</label>
+                @* new-password: чтобы браузер не подставил кандидату сохранённый пароль test. *@
+                <input class="form-control" type="password" id="pbiot-cancel-password" name="Password"
+                       autocomplete="new-password" required />
+            </div>
+            <div class="alert alert-danger d-none" id="pbiot-cancel-error" role="alert"></div>
+            <div class="d-flex gap-2 justify-content-end">
+                <button type="button" class="btn btn-secondary btn-sm"
+                        onclick="this.closest('dialog').close();">Назад</button>
+                <button type="submit" class="btn btn-danger btn-sm">Отменить тест</button>
+            </div>
+        </form>
+    </dialog>
+    <script>
+        (function () {
+            var form = document.getElementById('pbiot-cancel-form');
+            var error = document.getElementById('pbiot-cancel-error');
+            form.addEventListener('submit', function (event) {
+                event.preventDefault();
+                error.classList.add('d-none');
+                function fail(message) {
+                    error.textContent = message || 'Не удалось отменить тест.';
+                    error.classList.remove('d-none');
+                }
+                fetch(form.action, { method: 'POST', body: new FormData(form), credentials: 'same-origin' })
+                    .then(function (response) {
+                        if (response.ok) {
+                            window.location.href = '/pbiot';
+                            return null;
+                        }
+                        return response.json().then(function (body) { fail(body.message); });
+                    })
+                    .catch(function () { fail(); });
+            });
+        }());
+    </script>
+}
 </body>
 </html>

@@ -137,6 +137,8 @@ app.UseAuthorization();
 app.UseMiddleware<PbiotCandidateGateMiddleware>();
 
 app.MapHealthChecks("/health").AllowAnonymous();
+// Старые закладки на «Календарь» ведут на «Сегодня».
+app.MapGet("/calendar", (HttpContext ctx) => Results.Redirect("/today" + ctx.Request.QueryString));
 app.MapRazorPages();
 
 app.Run();

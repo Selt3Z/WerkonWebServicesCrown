@@ -1807,6 +1807,12 @@ public sealed class PbiotSettingsResponse
     public bool PasswordSet { get; set; }
     public int QuestionCount { get; set; }
     public int DurationMinutes { get; set; }
+    public int MaxErrors { get; set; }
+}
+
+public sealed class UpdatePbiotMaxErrorsRequest
+{
+    public int? MaxErrors { get; set; }
 }
 
 public sealed class UpdatePbiotDurationRequest
@@ -1838,6 +1844,7 @@ public sealed class UpdatePbiotPasswordRequest
 public sealed class PbiotQuizResponse
 {
     public string Title { get; set; } = string.Empty;
+    public Guid AttemptId { get; set; }
     public DateTimeOffset StartedAtUtc { get; set; }
     public int RemainingSeconds { get; set; }
     public List<PbiotQuestionResponse> Questions { get; set; } = [];
@@ -1858,8 +1865,15 @@ public sealed class PbiotOptionResponse
     public string Text { get; set; } = string.Empty;
 }
 
+public sealed class PbiotCancelRequest
+{
+    public Guid AttemptId { get; set; }
+    public string? Password { get; set; }
+}
+
 public sealed class PbiotSubmitRequest
 {
+    public Guid AttemptId { get; set; }
     public Dictionary<string, string> Answers { get; set; } = new(StringComparer.Ordinal);
 }
 
@@ -1907,10 +1921,13 @@ public sealed class PbiotExamInfoResponse
     public List<string> Positions { get; set; } = [];
     public int DurationMinutes { get; set; }
     public int MaxErrors { get; set; }
+    public Guid? ActiveAttemptId { get; set; }
+    public string? ActiveCandidateName { get; set; }
 }
 
 public sealed class PbiotStartResponse
 {
+    public Guid AttemptId { get; set; }
     public DateTimeOffset StartedAtUtc { get; set; }
     public int QuestionCount { get; set; }
 }

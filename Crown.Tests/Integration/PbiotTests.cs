@@ -56,7 +56,9 @@ public sealed class PbiotApiTests : IClassFixture<CrownApiFactory>
         var start = await client.PostAsJsonAsync("/api/pbiot/start", PbiotTestData.Candidate());
         Assert.Equal(HttpStatusCode.OK, start.StatusCode);
 
-        var quizResponse = await client.GetAsync("/api/pbiot/quiz");
+        var attemptId = (await start.Content.ReadFromJsonAsync<PbiotStartResponse>())!.AttemptId;
+
+        var quizResponse = await client.GetAsync($"/api/pbiot/quiz?attemptId={attemptId}");
         Assert.Equal(HttpStatusCode.OK, quizResponse.StatusCode);
         var quiz = await quizResponse.Content.ReadFromJsonAsync<PbiotQuizResponse>();
         Assert.NotNull(quiz);
@@ -64,7 +66,7 @@ public sealed class PbiotApiTests : IClassFixture<CrownApiFactory>
         Assert.DoesNotContain("correctOptionId", await quizResponse.Content.ReadAsStringAsync(), StringComparison.OrdinalIgnoreCase);
 
         var answers = quiz.Questions.ToDictionary(q => q.Id, q => q.IsText ? "Ответ" : q.Options[0].Id);
-        var submit = await client.PostAsJsonAsync("/api/pbiot/submit", new PbiotSubmitRequest { Answers = answers });
+        var submit = await client.PostAsJsonAsync("/api/pbiot/submit", new PbiotSubmitRequest { AttemptId = attemptId, Answers = answers });
         Assert.Equal(HttpStatusCode.OK, submit.StatusCode);
         var result = await submit.Content.ReadFromJsonAsync<PbiotResultResponse>();
         Assert.NotNull(result);
@@ -89,10 +91,11 @@ public sealed class PbiotApiTests : IClassFixture<CrownApiFactory>
 
         for (var i = 0; i < 2; i++)
         {
-            await client.PostAsJsonAsync("/api/pbiot/start", PbiotTestData.Candidate());
-            var quiz = await client.GetFromJsonAsync<PbiotQuizResponse>("/api/pbiot/quiz");
-            var answers = quiz!.Questions.ToDictionary(q => q.Id, q => q.IsText ? "Ответ" : q.Options[0].Id);
-            var submit = await client.PostAsJsonAsync("/api/pbiot/submit", new PbiotSubmitRequest { Answers = answers });
+            var quiz = await StartQuizAsync(client);
+            var answers = quiz.Questions.ToDictionary(q => q.Id, q => q.IsText ? "Ответ" : q.Options[0].Id);
+            var submit = await client.PostAsJsonAsync(
+                "/api/pbiot/submit",
+                new PbiotSubmitRequest { AttemptId = quiz.AttemptId, Answers = answers });
             Assert.Equal(HttpStatusCode.OK, submit.StatusCode);
         }
 
@@ -134,9 +137,60 @@ public sealed class PbiotApiTests : IClassFixture<CrownApiFactory>
         var info = await candidate.GetFromJsonAsync<PbiotExamInfoResponse>("/api/pbiot/info");
         Assert.Equal(45, info!.DurationMinutes);
 
-        await candidate.PostAsJsonAsync("/api/pbiot/start", PbiotTestData.Candidate());
-        var quiz = await candidate.GetFromJsonAsync<PbiotQuizResponse>("/api/pbiot/quiz");
-        Assert.InRange(quiz!.RemainingSeconds, 44 * 60, 45 * 60);
+        var quiz = await StartQuizAsync(candidate);
+        Assert.InRange(quiz.RemainingSeconds, 44 * 60, 45 * 60);
+    }
+
+    [Fact]
+    public async Task Cancel_RequiresProctorPassword()
+    {
+        using var client = CreateCookieClient();
+        await LoginAsync(client, CrownApiFactory.PbiotUserName, CrownApiFactory.PbiotPassword);
+        var quiz = await StartQuizAsync(client);
+
+        var denied = await client.PostAsJsonAsync(
+            "/api/pbiot/cancel",
+            new PbiotCancelRequest { AttemptId = quiz.AttemptId, Password = "wrong" });
+        Assert.Equal(HttpStatusCode.BadRequest, denied.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync($"/api/pbiot/quiz?attemptId={quiz.AttemptId}")).StatusCode);
+
+        var cancelled = await client.PostAsJsonAsync(
+            "/api/pbiot/cancel",
+            new PbiotCancelRequest { AttemptId = quiz.AttemptId, Password = CrownApiFactory.PbiotPassword });
+        Assert.Equal(HttpStatusCode.NoContent, cancelled.StatusCode);
+        Assert.Equal(
+            HttpStatusCode.BadRequest,
+            (await client.GetAsync($"/api/pbiot/quiz?attemptId={quiz.AttemptId}")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Admin_CanSetMaxErrors()
+    {
+        using var factory = new CrownApiFactory();
+        var options = new WebApplicationFactoryClientOptions { HandleCookies = true };
+        using var admin = factory.CreateClient(options);
+        await LoginAsync(admin, CrownApiFactory.AdminUserName, CrownApiFactory.AdminPassword);
+
+        var bad = await admin.PutAsJsonAsync(
+            "/api/settings/pbiot/max-errors",
+            new UpdatePbiotMaxErrorsRequest { MaxErrors = 101 });
+        Assert.Equal(HttpStatusCode.BadRequest, bad.StatusCode);
+        var ok = await admin.PutAsJsonAsync(
+            "/api/settings/pbiot/max-errors",
+            new UpdatePbiotMaxErrorsRequest { MaxErrors = 2 });
+        Assert.Equal(HttpStatusCode.OK, ok.StatusCode);
+
+        using var candidate = factory.CreateClient(options);
+        await LoginAsync(candidate, CrownApiFactory.PbiotUserName, CrownApiFactory.PbiotPassword);
+        var info = await candidate.GetFromJsonAsync<PbiotExamInfoResponse>("/api/pbiot/info");
+        Assert.Equal(2, info!.MaxErrors);
+    }
+
+    private static async Task<PbiotQuizResponse> StartQuizAsync(HttpClient client)
+    {
+        var start = await client.PostAsJsonAsync("/api/pbiot/start", PbiotTestData.Candidate());
+        var attemptId = (await start.Content.ReadFromJsonAsync<PbiotStartResponse>())!.AttemptId;
+        return (await client.GetFromJsonAsync<PbiotQuizResponse>($"/api/pbiot/quiz?attemptId={attemptId}"))!;
     }
 
     [Fact]

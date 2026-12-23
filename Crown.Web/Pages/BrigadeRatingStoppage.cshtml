@@ -1,4 +1,4 @@
-﻿@page "/brigade-rating/stoppage/{id:guid?}"
+@page "/brigade-rating/stoppage/{id:guid?}"
 @model BrigadeRatingStoppageModel
 @using Crown.Web.Models
 @{
@@ -87,7 +87,7 @@
 <div class="crown-page-head">
     <h1 class="section-title" id="page-title">@Model.PageTitle</h1>
     <div class="crown-page-head-actions d-flex gap-2">
-        <a class="btn btn-outline-secondary" href="@Model.CancelUrl">@(Model.IsInspection ? (Model.Input.Kind == BrigadeInspectionKind.Ppk ? "ППК" : "Проверки") : "Остановки")</a>
+        <a class="btn btn-outline-secondary" id="list-link" href="@Model.CancelUrl">@(Model.IsInspection ? (Model.Input.Kind == BrigadeInspectionKind.Ppk ? "ППК" : "Проверки") : "Остановки")</a>
         <a class="btn btn-outline-secondary" href="/brigade-rating">К рейтингу</a>
     </div>
 </div>
@@ -111,7 +111,7 @@
     </div>
 }
 
-<form method="post" class="crown-form form-panel" id="entry-form">
+<form method="post" class="crown-form form-panel @(Model.StartSupervisor ? "d-none" : null)" id="entry-form" data-start-supervisor="@(Model.StartSupervisor ? "1" : null)">
     @* Идентификаторы правки живут в форме: после первого сохранения страница остаётся на create-URL,
        но следующий POST должен обновлять запись, а не создавать дубль. *@
     <input type="hidden" name="Id" id="field-id" value="@Model.Id" />
@@ -132,13 +132,19 @@
         <span class="form-label mb-0">Тип</span>
         <div class="form-check form-check-inline m-0">
             <input class="form-check-input" type="radio" name="Input.Mode" id="mode-stoppage" value="Stoppage"
-                   @(Model.IsInspection ? null : "checked") disabled="@(Model.IsEdit)" data-locked="@locked" />
+                   @(Model.IsInspection || Model.StartSupervisor ? null : "checked") disabled="@(Model.IsEdit)" data-locked="@locked" />
             <label class="form-check-label" for="mode-stoppage">Остановка</label>
         </div>
         <div class="form-check form-check-inline m-0">
             <input class="form-check-input" type="radio" name="Input.Mode" id="mode-inspection" value="Inspection"
                    @(Model.IsInspection ? "checked" : null) disabled="@(Model.IsEdit)" data-locked="@locked" />
             <label class="form-check-label" for="mode-inspection">Проверка</label>
+        </div>
+        <div class="form-check form-check-inline m-0">
+            @* Эту форму не отправляет: выбор переключает на отдельную форму #sv-form ниже. *@
+            <input class="form-check-input" type="radio" name="Input.Mode" id="mode-supervisor" value="Supervisor"
+                   checked="@Model.StartSupervisor" disabled="@(Model.IsEdit)" data-locked="@locked" />
+            <label class="form-check-label" for="mode-supervisor">Сводка СВ</label>
         </div>
     </div>
 
@@ -507,8 +513,11 @@
     </div>
 </form>
 
+<partial name="_SupervisorVisitForm" model="Model.SupervisorForm" />
+
 @section Scripts {
 <script src="~/js/catalog-picker.js" asp-append-version="true"></script>
+<partial name="_SupervisorVisitFormScript" model="Model.SupervisorForm" />
 <script>
 (() => {
     const ADD = '__add__'; // value пункта «Добавить» в селектах персонала
@@ -723,8 +732,47 @@
         await loadResponsibles(false);
     });
 
+    // ---------- «Сводка СВ»: вторая форма на той же странице ----------
+    const svForm = $('sv-form');
+    const svBrigade = $('sv-brigade-select');
+    const svDate = $('Input_VisitDate');
+    const listLink = $('list-link');
+    const listLinkDefault = { href: listLink.getAttribute('href'), text: listLink.textContent };
+
+    function showSupervisor(on) {
+        form.classList.toggle('d-none', on);
+        svForm.classList.toggle('d-none', !on);
+        listLink.setAttribute('href', on ? '/brigade-rating/supervisor-summary' : listLinkDefault.href);
+        listLink.textContent = on ? 'Сводка СВ' : listLinkDefault.text;
+        if (!on) return;
+        // Уже выбранные бригаду и дату переносим, чтобы не выбирать заново.
+        $('sv-mode-supervisor').checked = true;
+        if (brigadeSelect.value) svBrigade.value = brigadeSelect.value;
+        if ($('report-date').value) svDate.value = $('report-date').value;
+    }
+
+    // Возврат из «Сводки СВ»: радио в скрытой форме отмечаем сами и запускаем обычную логику режима.
+    svForm.querySelectorAll('input[name="EntryType"]').forEach(r =>
+        r.addEventListener('change', () => {
+            if (r.value === 'Supervisor') return;
+            const target = $(`mode-${r.value.toLowerCase()}`);
+            target.checked = true;
+            showSupervisor(false);
+            if (svDate.value) $('report-date').value = svDate.value;
+            if (svBrigade.value && [...brigadeSelect.options].some(o => o.value === svBrigade.value)
+                && brigadeSelect.value !== svBrigade.value) {
+                brigadeSelect.value = svBrigade.value;
+                brigadeSelect.dispatchEvent(new Event('change'));
+            }
+            target.dispatchEvent(new Event('change'));
+        }));
+
     form.querySelectorAll('input[type="radio"][name="Input.Mode"], input[type="radio"][name="Input.Kind"]').forEach(r =>
         r.addEventListener('change', async () => {
+            if (currentMode() === 'supervisor') {
+                showSupervisor(true);
+                return;
+            }
             applyVisibility();
             master.sync(); // запасное имя мастера зависит от режима
             await loadResponsibles(false);
@@ -921,6 +969,8 @@
         b.addBox.classList.toggle('d-none', b.select.value !== ADD);
     });
     syncFixDate();
+    // Второе условие — браузер мог восстановить выбранное радио при возврате «Назад».
+    if (form.dataset.startSupervisor === '1' || currentMode() === 'supervisor') showSupervisor(true);
     if (savedUrl) history.replaceState(null, '', savedUrl); // после сохранения адрес = режим правки
 })();
 </script>

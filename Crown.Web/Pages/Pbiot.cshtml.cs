@@ -41,12 +41,15 @@ public sealed class PbiotModel(CrownApiClient api) : PageModel
             return Page();
         }
 
-        return Redirect("/pbiot/run");
+        PbiotAttemptCookie.Set(HttpContext, result.Data!.AttemptId);
+        return Redirect($"/pbiot/run?attempt={result.Data.AttemptId}");
     }
 
     private async Task<IActionResult?> LoadInfoAsync()
     {
-        var result = await api.GetAsync<PbiotExamInfoResponse>("api/pbiot/info", HttpContext.RequestAborted);
+        var result = await api.GetAsync<PbiotExamInfoResponse>(
+            $"api/pbiot/info?attemptId={PbiotAttemptCookie.Get(HttpContext)}",
+            HttpContext.RequestAborted);
         if (result.IsUnauthorized)
         {
             return Challenge();

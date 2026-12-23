@@ -2,19 +2,28 @@
 @model PbiotModel
 @{
     ViewData["Title"] = "Тестирование ПБиОТ";
+    ViewData["PbiotAttemptId"] = Model.Info.ActiveAttemptId;
     Layout = "_PbiotLayout";
 }
 
 <section class="pbiot-card">
     <h1 class="section-title">Тестирование ПБиОТ</h1>
     <p class="pbiot-lead">
-        На тест даётся <strong>@Model.Info.DurationMinutes мин.</strong>. Допустимо ошибок: <strong>@Model.Info.MaxErrors</strong>.
+        На тест даётся <strong>@Model.Info.DurationMinutes мин.</strong> Допустимо ошибок: <strong>@Model.Info.MaxErrors</strong>.
         Кружок — один верный вариант, квадратики — несколько.
     </p>
 
     @if (!string.IsNullOrEmpty(Model.Error))
     {
         <div class="alert alert-danger">@Model.Error</div>
+    }
+
+    @if (Model.Info.ActiveAttemptId is not null)
+    {
+        <div class="alert alert-warning">
+            Идёт тест: <strong>@Model.Info.ActiveCandidateName</strong>.
+            <a href="/pbiot/run?attempt=@Model.Info.ActiveAttemptId">Вернуться к тесту</a>.
+        </div>
     }
 
     <form method="post" autocomplete="off">

@@ -103,6 +103,7 @@ public static class ApiErrorCodes
     public const string PbiotPasswordRequired = "pbiot_password_required";
     public const string PbiotPasswordMismatch = "pbiot_password_mismatch";
     public const string PbiotNotStarted = "pbiot_not_started";
+    public const string PbiotMaxErrorsInvalid = "pbiot_max_errors_invalid";
     public const string PbiotDurationInvalid = "pbiot_duration_invalid";
     public const string PbiotCandidateInvalid = "pbiot_candidate_invalid";
     public const string PbiotJournalPasswordInvalid = "pbiot_journal_password_invalid";

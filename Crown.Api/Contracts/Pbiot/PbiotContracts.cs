@@ -9,6 +9,13 @@ public sealed class PbiotSettingsResponse
     public int QuestionCount { get; set; }
 
     public int DurationMinutes { get; set; }
+
+    public int MaxErrors { get; set; }
+}
+
+public sealed class UpdatePbiotMaxErrorsRequest
+{
+    public int? MaxErrors { get; set; }
 }
 
 public sealed class UpdatePbiotDurationRequest
@@ -49,6 +56,8 @@ public sealed class PbiotQuizResponse
 {
     public string Title { get; set; } = string.Empty;
 
+    public Guid AttemptId { get; set; }
+
     public DateTimeOffset StartedAtUtc { get; set; }
 
     /// <summary>Остаток по часам сервера: часы на ПК киоска могут врать.</summary>
@@ -79,8 +88,18 @@ public sealed class PbiotOptionResponse
     public string Text { get; set; } = string.Empty;
 }
 
+public sealed class PbiotCancelRequest
+{
+    public Guid AttemptId { get; set; }
+
+    /// <summary>Пароль проктора (учётки test).</summary>
+    public string? Password { get; set; }
+}
+
 public sealed class PbiotSubmitRequest
 {
+    public Guid AttemptId { get; set; }
+
     /// <summary>Ключ — id вопроса, значение — id выбранного варианта.</summary>
     public Dictionary<string, string> Answers { get; set; } = new(StringComparer.Ordinal);
 }
@@ -146,10 +165,17 @@ public sealed class PbiotExamInfoResponse
     public int DurationMinutes { get; set; }
 
     public int MaxErrors { get; set; }
+
+    /// <summary>Идущая попытка этого браузера; null — её нет.</summary>
+    public Guid? ActiveAttemptId { get; set; }
+
+    public string? ActiveCandidateName { get; set; }
 }
 
 public sealed class PbiotStartResponse
 {
+    public Guid AttemptId { get; set; }
+
     public DateTimeOffset StartedAtUtc { get; set; }
 
     public int QuestionCount { get; set; }

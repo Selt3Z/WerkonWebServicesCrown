@@ -18,6 +18,9 @@ public sealed class SettingsPbiotModel(CrownApiClient api) : PageModel
     [BindProperty]
     public int? DurationMinutes { get; set; }
 
+    [BindProperty]
+    public int? MaxErrors { get; set; }
+
     public string UserName { get; private set; } = "test";
 
     public bool PasswordSet { get; private set; }
@@ -60,12 +63,23 @@ public sealed class SettingsPbiotModel(CrownApiClient api) : PageModel
         return Redirect("/settings/pbiot");
     }
 
-    public async Task<IActionResult> OnPostDurationAsync()
+    /// <summary>Одна кнопка на два лимита теста: продолжительность и допустимые ошибки.</summary>
+    public async Task<IActionResult> OnPostLimitsAsync()
     {
         var result = await api.PutAsync<PbiotSettingsResponse>(
             "api/settings/pbiot/duration",
             new UpdatePbiotDurationRequest { DurationMinutes = DurationMinutes },
             HttpContext.RequestAborted);
+
+        // Ошибки сохраняем только после успешного сохранения времени, чтобы не потерять первую ошибку.
+        if (result.Ok && result.Data is not null)
+        {
+            result = await api.PutAsync<PbiotSettingsResponse>(
+                "api/settings/pbiot/max-errors",
+                new UpdatePbiotMaxErrorsRequest { MaxErrors = MaxErrors },
+                HttpContext.RequestAborted);
+        }
+
         if (result.IsUnauthorized)
         {
             return Challenge();
@@ -77,7 +91,7 @@ public sealed class SettingsPbiotModel(CrownApiClient api) : PageModel
             return await LoadAsync();
         }
 
-        TempData["Ok"] = "Продолжительность теста сохранена.";
+        TempData["Ok"] = "Параметры теста сохранены.";
         return Redirect("/settings/pbiot");
     }
 
@@ -171,6 +185,7 @@ public sealed class SettingsPbiotModel(CrownApiClient api) : PageModel
         PasswordSet = result.Data.PasswordSet;
         QuestionCount = result.Data.QuestionCount;
         DurationMinutes = result.Data.DurationMinutes;
+        MaxErrors = result.Data.MaxErrors;
         return Page();
     }
 }

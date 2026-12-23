@@ -56,6 +56,25 @@ public sealed class BrigadeRatingStoppageModel(CrownApiClient api, AppTime time)
     [BindProperty(SupportsGet = true)]
     public string? InspectionKind { get; set; }
 
+    /// <summary>?type=supervisor — открыть «Добавить» сразу на «Сводке СВ».</summary>
+    [BindProperty(SupportsGet = true, Name = "type")]
+    public string? EntryType { get; set; }
+
+    public bool StartSupervisor =>
+        !IsEdit && string.Equals(EntryType, "supervisor", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Пустая форма визита СВ; отправляется на страницу визита, поэтому здесь только для отрисовки.</summary>
+    public SupervisorVisitFormView SupervisorForm => new(
+        new BrigadeRatingSupervisorSummaryEditModel.VisitFormInput
+        {
+            BrigadeUserId = Brigades.Count == 1 ? Brigades[0].Id : Guid.Empty,
+            VisitDate = time.GetToday(),
+            Violations = [new BrigadeRatingSupervisorSummaryEditModel.ViolationFormRow()]
+        },
+        Brigades,
+        [],
+        Hidden: !StartSupervisor);
+
     [BindProperty]
     public EntryFormInput Input { get; set; } = new();
 

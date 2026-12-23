@@ -9,12 +9,12 @@ using Microsoft.Extensions.Options;
 namespace Crown.Infrastructure.Pbiot;
 
 /// <summary>
-/// Банк вопросов читается с диска. В памяти одна текущая попытка:
-/// кандидатов не различаем, киоск один. На диск пишется только итог последней попытки.
+/// Банк вопросов читается с диска. Попытки живут в памяти и различаются по Id:
+/// под одной учёткой test одновременно тестируется сколько угодно кандидатов.
+/// На диск пишутся итоги: последний отдельно и все в журнал.
 /// </summary>
 public sealed class PbiotQuizService
 {
-    public const int MaxErrors = 5;
     public const int MaxTextAnswerLength = 2000;
 
     public static readonly IReadOnlyList<string> Positions =
@@ -40,8 +40,9 @@ public sealed class PbiotQuizService
     private readonly AppTimeZone _time;
     private readonly TimeProvider _clock;
     private readonly PbiotJournal _journal;
-    private Attempt? _current;
-    private PbiotResultResponse? _lastResult;
+    private readonly Dictionary<Guid, Attempt> _attempts = [];
+    // Старые попытки выкидываем из памяти, итоги к этому времени уже в журнале.
+    private static readonly TimeSpan AttemptRetention = TimeSpan.FromHours(24);
 
     public PbiotQuizService(
         IConfiguration configuration,
@@ -61,50 +62,56 @@ public sealed class PbiotQuizService
 
     public PbiotStartResponse Start(
         PbiotStartRequest request,
-        int durationMinutes = AppSettingsDefaults.PbiotDurationMinutes)
+        int durationMinutes = AppSettingsDefaults.PbiotDurationMinutes,
+        int maxErrors = AppSettingsDefaults.PbiotMaxErrors)
     {
         var candidate = ValidateCandidate(request);
         var bank = LoadBank();
         lock (_gate)
         {
-            // Повторный «Начать» с теми же данными после обрыва страницы продолжает ту же попытку,
-            // таймер не сбрасываем. Другой кандидат или просроченная попытка — начинаем заново.
-            if (_current is not { FinishedAtUtc: null }
-                || _current.Candidate != candidate
-                || IsExpired(_current))
+            var now = _clock.GetUtcNow();
+            foreach (var old in _attempts.Where(a => now - a.Value.StartedAtUtc > AttemptRetention).ToList())
             {
-                // Длительность фиксируется на старте: смена настройки не трогает идущую попытку.
-                _current = new Attempt
+                _attempts.Remove(old.Key);
+            }
+
+            // Повторный «Начать» с теми же данными после обрыва страницы продолжает ту же попытку,
+            // таймер не сбрасываем. Другой кандидат получает свою, чужие не трогаем.
+            var attempt = _attempts.Values.FirstOrDefault(a => IsActive(a) && a.Candidate == candidate);
+            if (attempt is null)
+            {
+                // Длительность и лимит ошибок фиксируются на старте: смена настройки не трогает идущий тест.
+                attempt = new Attempt
                 {
-                    StartedAtUtc = _clock.GetUtcNow(),
+                    StartedAtUtc = now,
                     DurationMinutes = durationMinutes,
+                    MaxErrors = maxErrors,
                     Candidate = candidate
                 };
+                _attempts[attempt.Id] = attempt;
             }
 
             return new PbiotStartResponse
             {
-                StartedAtUtc = _current.StartedAtUtc,
+                AttemptId = attempt.Id,
+                StartedAtUtc = attempt.StartedAtUtc,
                 QuestionCount = bank.Questions.Count
             };
         }
     }
 
-    public PbiotQuizResponse GetQuiz()
+    public PbiotQuizResponse GetQuiz(Guid attemptId)
     {
         var bank = LoadBank();
         lock (_gate)
         {
-            if (_current is null || _current.FinishedAtUtc is not null)
-            {
-                throw new PbiotQuizException(ApiErrorCodes.PbiotNotStarted);
-            }
-
+            var attempt = Unfinished(attemptId);
             return new PbiotQuizResponse
             {
                 Title = bank.Title,
-                StartedAtUtc = _current.StartedAtUtc,
-                RemainingSeconds = (int)Math.Max(0, (Deadline(_current) - _clock.GetUtcNow()).TotalSeconds),
+                AttemptId = attempt.Id,
+                StartedAtUtc = attempt.StartedAtUtc,
+                RemainingSeconds = (int)Math.Max(0, (Deadline(attempt) - _clock.GetUtcNow()).TotalSeconds),
                 Questions = bank.Questions.Select(q => new PbiotQuestionResponse
                 {
                     Id = q.Id,
@@ -117,19 +124,15 @@ public sealed class PbiotQuizService
         }
     }
 
-    public PbiotResultResponse Submit(IReadOnlyDictionary<string, string>? answers)
+    public PbiotResultResponse Submit(Guid attemptId, IReadOnlyDictionary<string, string>? answers)
     {
         var bank = LoadBank();
         lock (_gate)
         {
-            if (_current is null || _current.FinishedAtUtc is not null)
-            {
-                throw new PbiotQuizException(ApiErrorCodes.PbiotNotStarted);
-            }
-
+            var attempt = Unfinished(attemptId);
             var finished = _clock.GetUtcNow();
             // Пока время не вышло, нужны все ответы. По таймеру принимаем что есть: пропуск = ошибка.
-            var timeIsUp = finished >= Deadline(_current) - EarlySubmitTolerance;
+            var timeIsUp = finished >= Deadline(attempt) - EarlySubmitTolerance;
             if (!timeIsUp && (answers is null || bank.Questions.Any(q =>
                     !answers.TryGetValue(q.Id, out var chosen) || string.IsNullOrWhiteSpace(chosen))))
             {
@@ -137,7 +140,7 @@ public sealed class PbiotQuizService
             }
 
             // Отправка сильно позже дедлайна (отключили скрипт, ушли и вернулись) — ответы не засчитываем.
-            var accepted = IsExpired(_current) ? null : answers;
+            var accepted = IsExpired(attempt) ? null : answers;
             var correct = 0;
             var scored = 0;
             var textAnswers = new List<PbiotTextAnswerResponse>();
@@ -167,32 +170,32 @@ public sealed class PbiotQuizService
                 }
             }
 
-            _current.FinishedAtUtc = finished;
+            attempt.FinishedAtUtc = finished;
             var result = new PbiotResultResponse
             {
-                StartedAtUtc = _current.StartedAtUtc,
+                StartedAtUtc = attempt.StartedAtUtc,
                 FinishedAtUtc = finished,
                 CorrectCount = correct,
                 QuestionCount = scored,
                 TextAnswers = textAnswers,
-                Passed = scored - correct <= MaxErrors,
-                MaxErrors = MaxErrors,
-                FullName = _current.Candidate.FullName,
-                BirthDate = _current.Candidate.BirthDate,
-                Position = _current.Candidate.Position
+                Passed = scored - correct <= attempt.MaxErrors,
+                MaxErrors = attempt.MaxErrors,
+                FullName = attempt.Candidate.FullName,
+                BirthDate = attempt.Candidate.BirthDate,
+                Position = attempt.Candidate.Position
             };
-            _lastResult = result;
+            attempt.Result = result;
             WriteLastAttempt(result);
             _journal.Append(result);
             return result;
         }
     }
 
-    public PbiotResultResponse? GetLastResult()
+    public PbiotResultResponse? GetResult(Guid attemptId)
     {
         lock (_gate)
         {
-            return _lastResult;
+            return _attempts.GetValueOrDefault(attemptId)?.Result;
         }
     }
 
@@ -208,12 +211,35 @@ public sealed class PbiotQuizService
         }
     }
 
+    /// <summary>Отмена без результата и записи в журнал. Пароль проктора проверяет контроллер.</summary>
+    public void Cancel(Guid attemptId)
+    {
+        lock (_gate)
+        {
+            if (_attempts.GetValueOrDefault(attemptId) is { FinishedAtUtc: null })
+            {
+                _attempts.Remove(attemptId);
+            }
+        }
+    }
+
+    /// <summary>ФИО по идущей попытке; null — её нет, она завершена или просрочена.</summary>
+    public string? GetActiveCandidateName(Guid attemptId)
+    {
+        lock (_gate)
+        {
+            return _attempts.GetValueOrDefault(attemptId) is { } attempt && IsActive(attempt)
+                ? attempt.Candidate.FullName
+                : null;
+        }
+    }
+
     public bool HasActiveAttempt()
     {
         lock (_gate)
         {
             // Брошенная попытка с истёкшим временем импорт не блокирует.
-            return _current is { FinishedAtUtc: null } && !IsExpired(_current);
+            return _attempts.Values.Any(IsActive);
         }
     }
 
@@ -222,10 +248,10 @@ public sealed class PbiotQuizService
         PbiotQuestionBank.Save(_persistedQuestionsPath, bank);
         lock (_gate)
         {
-            // Незавершённую попытку сбрасываем: иначе ответы уйдут уже в другой банк.
-            if (_current is { FinishedAtUtc: null })
+            // Незавершённые попытки сбрасываем: иначе ответы уйдут уже в другой банк.
+            foreach (var unfinished in _attempts.Where(a => a.Value.FinishedAtUtc is null).ToList())
             {
-                _current = null;
+                _attempts.Remove(unfinished.Key);
             }
         }
     }
@@ -235,6 +261,13 @@ public sealed class PbiotQuizService
 
     private bool IsExpired(Attempt attempt) =>
         _clock.GetUtcNow() > Deadline(attempt) + SubmitGrace;
+
+    private bool IsActive(Attempt attempt) => attempt.FinishedAtUtc is null && !IsExpired(attempt);
+
+    private Attempt Unfinished(Guid attemptId) =>
+        _attempts.GetValueOrDefault(attemptId) is { FinishedAtUtc: null } attempt
+            ? attempt
+            : throw new PbiotQuizException(ApiErrorCodes.PbiotNotStarted);
 
     private Candidate ValidateCandidate(PbiotStartRequest request)
     {
@@ -327,9 +360,15 @@ public sealed class PbiotQuizService
 
     private sealed class Attempt
     {
+        public Guid Id { get; } = Guid.NewGuid();
+
         public required Candidate Candidate { get; init; }
 
         public required int DurationMinutes { get; init; }
+
+        public required int MaxErrors { get; init; }
+
+        public PbiotResultResponse? Result { get; set; }
 
         public DateTimeOffset StartedAtUtc { get; set; }
 

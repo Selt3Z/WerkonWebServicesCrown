@@ -2547,6 +2547,18 @@ body:has(#nav-menu-toggle:checked) .navbar-toggler-btn {
     white-space: nowrap;
 }
 
+/* Переключатель дат в правом верхнем углу: вне потока, чтобы панели не сдвигались. */
+.dashboard-page > .schedule-date-toolbar.schedule-date-corner {
+    position: absolute;
+    top: -0.4rem;
+    right: 0;
+    z-index: 2;
+}
+
+.dashboard-page:has(> .schedule-date-corner) {
+    position: relative;
+}
+
 .schedule-today-btn.is-placeholder {
     visibility: hidden;
     pointer-events: none;

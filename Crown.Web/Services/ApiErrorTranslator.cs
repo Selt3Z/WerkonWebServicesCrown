@@ -87,6 +87,7 @@ public static class ApiErrorTranslator
         ["pbiot_password_required"] = "Укажите пароль.",
         ["pbiot_password_mismatch"] = "Пароль и подтверждение не совпадают.",
         ["pbiot_not_started"] = "Тестирование ещё не начато.",
+        ["pbiot_max_errors_invalid"] = "Допустимое число ошибок: укажите от 0 до 100.",
         ["pbiot_journal_password_invalid"] = "Неверный пароль.",
         ["pbiot_duration_invalid"] = "Продолжительность теста: укажите от 1 до 180 минут.",
         ["pbiot_candidate_invalid"] = "Заполните ФИО, дату рождения и должность.",

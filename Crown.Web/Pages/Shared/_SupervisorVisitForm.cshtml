@@ -1,0 +1,185 @@
+@model Crown.Web.Pages.SupervisorVisitFormView
+
+@* Форма визита супервайзера: общая для «Добавить» (третий тип записи) и страницы правки визита. *@
+@* asp-page — чтобы с общей формы POST ушёл на страницу визита (и получил antiforgery-токен). *@
+<form method="post" asp-page="/BrigadeRatingSupervisorSummaryEdit" asp-route-id="@Model.Id" id="sv-form"
+      class="crown-form form-panel @(Model.Hidden ? "d-none" : null)">
+    <div class="alert alert-danger d-none" id="sv-client-error" role="alert"></div>
+
+    <div class="mb-1 d-flex flex-wrap align-items-center gap-3">
+        <span class="form-label mb-0">Тип</span>
+        @foreach (var (typeValue, typeLabel) in new[] { ("Stoppage", "Остановка"), ("Inspection", "Проверка"), ("Supervisor", "Сводка СВ") })
+        {
+            <div class="form-check form-check-inline m-0">
+                <input class="form-check-input" type="radio" name="EntryType" id="sv-mode-@typeValue.ToLowerInvariant()" value="@typeValue"
+                       checked="@(typeValue == "Supervisor")" disabled="@(Model.Id is not null)" />
+                <label class="form-check-label" for="sv-mode-@typeValue.ToLowerInvariant()">@typeLabel</label>
+            </div>
+        }
+    </div>
+
+    <div class="transport-form-grid brigade-add-form-grid">
+        <div class="mb-2">
+            <label class="form-label" for="sv-brigade-select">Бригада <span class="crown-req">*</span></label>
+            <select class="form-select" id="sv-brigade-select" name="Input.BrigadeUserId" required>
+                <option value="">— выберите —</option>
+                @foreach (var b in Model.Brigades)
+                {
+                    if (Model.Input.BrigadeUserId == b.Id)
+                    {
+                        <option value="@b.Id" selected>@b.Name</option>
+                    }
+                    else
+                    {
+                        <option value="@b.Id">@b.Name</option>
+                    }
+                }
+            </select>
+        </div>
+        <div class="mb-2">
+            <label class="form-label" asp-for="Input.WellNumber">Скважина <span class="crown-req">*</span></label>
+            <input class="form-control" asp-for="Input.WellNumber" required />
+        </div>
+        <div class="mb-2">
+            <label class="form-label" asp-for="Input.OilField">Месторождение</label>
+            <input class="form-control" asp-for="Input.OilField" />
+        </div>
+        <div class="mb-2">
+            <label class="form-label" asp-for="Input.Workshop">Цех</label>
+            <input class="form-control" asp-for="Input.Workshop" />
+        </div>
+        <div class="mb-2">
+            <label class="form-label" asp-for="Input.Enterprise">Предприятие</label>
+            <input class="form-control" asp-for="Input.Enterprise" />
+        </div>
+        <div class="mb-2">
+            <label class="form-label" asp-for="Input.RepairCode">Шифр ремонта</label>
+            <input class="form-control" asp-for="Input.RepairCode" />
+        </div>
+        <div class="mb-2">
+            <label class="form-label" asp-for="Input.WorkType">Вид работ</label>
+            <input class="form-control" asp-for="Input.WorkType" />
+        </div>
+        <div class="mb-2" style="grid-column: 1 / -1;">
+            <label class="form-label" asp-for="Input.WorkDuringVisit">Работа бригады на время проверки</label>
+            <input class="form-control" asp-for="Input.WorkDuringVisit" />
+        </div>
+        <div class="mb-2">
+            <label class="form-label" asp-for="Input.VisitDate">Дата посещения <span class="crown-req">*</span></label>
+            <input class="form-control" type="date" asp-for="Input.VisitDate" required />
+        </div>
+        <div class="mb-2">
+            <label class="form-label" asp-for="Input.StartedAtText">Время начала</label>
+            <input class="form-control" asp-for="Input.StartedAtText" placeholder="HH:mm" />
+        </div>
+        <div class="mb-2">
+            <label class="form-label" asp-for="Input.EndedAtText">Время окончания</label>
+            <input class="form-control" asp-for="Input.EndedAtText" placeholder="HH:mm" />
+        </div>
+        <div class="mb-2">
+            <label class="form-label" asp-for="Input.SupervisorName">Супервайзер <span class="crown-req">*</span></label>
+            <input class="form-control" asp-for="Input.SupervisorName" required />
+        </div>
+    </div>
+
+    <div class="mt-3 mb-2 d-flex align-items-center justify-content-between flex-wrap gap-2">
+        <span class="form-label mb-0">Нарушения <span class="text-muted fw-normal text-lowercase">необязательно</span></span>
+        <div class="d-flex gap-2">
+            <a class="btn btn-outline-secondary btn-sm" href="/brigade-rating/act-items">Справочник</a>
+            <button type="button" class="btn btn-outline-secondary btn-sm" id="add-violation-row">+ нарушение</button>
+        </div>
+    </div>
+
+    <div id="violations-list" class="sv-violations-list">
+        @for (var i = 0; i < Model.Input.Violations.Count; i++)
+        {
+            var rem = Model.Input.Violations[i];
+            var inCatalog = rem.ActItemId is Guid rid && Model.ActItems.Any(a => a.Id == rid);
+            var isManual = rem.IsManual || !inCatalog;
+            var displayText = inCatalog
+                ? Model.ActItems.First(a => a.Id == rem.ActItemId).Text
+                : rem.ViolationTypeText;
+            <div class="sv-violation-row" data-row="@i">
+                <div class="sv-violation-head">
+                    <span class="form-label mb-0">Нарушение @(i + 1)</span>
+                    <button type="button" class="btn btn-outline-secondary btn-sm remark-remove" title="Убрать">×</button>
+                </div>
+                <div class="transport-form-grid brigade-add-form-grid">
+                    <div class="mb-2" style="grid-column: 1 / -1;">
+                        <label class="form-label">Вид нарушения</label>
+                        <div class="catalog-picker remark-picker" data-catalog="act">
+                            <input type="hidden" class="catalog-picker-id remark-act" name="Input.Violations[@i].ActItemId"
+                                   value="@(isManual ? "" : rem.ActItemId.ToString())" />
+                            <input type="hidden" class="catalog-picker-manual remark-ismanual" name="Input.Violations[@i].IsManual"
+                                   value="@(isManual ? "true" : "false")" />
+                            <input class="form-control catalog-picker-input remark-text" name="Input.Violations[@i].ViolationTypeText"
+                                   value="@displayText" autocomplete="off" placeholder="Поиск или новый пункт…" />
+                        </div>
+                    </div>
+                    <div class="mb-2" style="grid-column: 1 / -1;">
+                        <label class="form-label">Описание</label>
+                        <input class="form-control" name="Input.Violations[@i].Description" value="@rem.Description" />
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label">Принятые меры</label>
+                        <div class="sv-measures-wrap">
+                            <select class="form-select sv-measures-preset" name="Input.Violations[@i].MeasuresTakenPreset">
+                                <option value="">— не указано —</option>
+                                @foreach (var p in BrigadeRatingSupervisorSummaryEditModel.MeasurePresets)
+                                {
+                                    if (string.Equals(rem.MeasuresTakenPreset, p, StringComparison.OrdinalIgnoreCase))
+                                    {
+                                        <option value="@p" selected>@p</option>
+                                    }
+                                    else
+                                    {
+                                        <option value="@p">@p</option>
+                                    }
+                                }
+                                @if (rem.MeasuresTakenPreset == "__other__")
+                                {
+                                    <option value="__other__" selected>Другое…</option>
+                                }
+                                else
+                                {
+                                    <option value="__other__">Другое…</option>
+                                }
+                            </select>
+                            <input class="form-control sv-measures-other mt-1 @(rem.MeasuresTakenPreset == "__other__" ? null : "d-none")"
+                                   name="Input.Violations[@i].MeasuresTakenOther" value="@rem.MeasuresTakenOther" placeholder="Свой текст" />
+                        </div>
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label">Остановка, ч</label>
+                        <input class="form-control" type="number" step="0.01" min="0" name="Input.Violations[@i].StopHours"
+                               value="@rem.StopHours.ToString(System.Globalization.CultureInfo.InvariantCulture)" />
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label">Штраф, ч</label>
+                        <input class="form-control" type="number" step="0.01" min="0" name="Input.Violations[@i].PenaltyHours"
+                               value="@rem.PenaltyHours.ToString(System.Globalization.CultureInfo.InvariantCulture)" />
+                    </div>
+                    <div class="mb-2" style="grid-column: 1 / -1;">
+                        <label class="form-label">Предложения по устранению</label>
+                        <input class="form-control" name="Input.Violations[@i].FixProposal" value="@rem.FixProposal" />
+                    </div>
+                    <div class="mb-2" style="grid-column: 1 / -1;">
+                        <label class="form-label">Примечание</label>
+                        <input class="form-control" name="Input.Violations[@i].Note" value="@rem.Note" />
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+
+    <div class="crown-form-actions">
+        <button type="submit" class="btn btn-save btn-lg">СОХРАНИТЬ</button>
+        <a class="btn btn-outline-secondary btn-lg" href="@Model.CancelUrl">Отмена</a>
+        @if (Model.IsEdit)
+        {
+            <button type="submit" formaction="?handler=Delete" formmethod="post" formnovalidate
+                    class="btn btn-outline-danger btn-lg"
+                    data-confirm="Удалить этот визит безвозвратно?">Удалить</button>
+        }
+    </div>
+</form>
