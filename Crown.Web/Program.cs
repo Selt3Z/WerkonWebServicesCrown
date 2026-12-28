@@ -8,8 +8,14 @@ var builder = WebApplication.CreateBuilder(args);
 
 // Потолок тела выше настройки (до 500 МБ), чтобы превышение лимита дошло до страницы, а не оборвалось 400.
 const long uploadBodyLimit = 512L * 1024 * 1024;
+// Матрицы «права» и «доступ к исполнителям»: каждая галочка — поле формы. Дефолт 1024 на проде даёт 400.
+const int formValueLimit = 32_768;
 builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = uploadBodyLimit);
-builder.Services.Configure<FormOptions>(options => options.MultipartBodyLengthLimit = uploadBodyLimit);
+builder.Services.Configure<FormOptions>(options =>
+{
+    options.MultipartBodyLengthLimit = uploadBodyLimit;
+    options.ValueCountLimit = formValueLimit;
+});
 
 builder.Services.AddRazorPages(options =>
 {
@@ -19,7 +25,8 @@ builder.Services.AddRazorPages(options =>
     options.Conventions.AllowAnonymousToPage("/BrandLogo");
     options.Conventions.AllowAnonymousToPage("/AccessDenied");
     options.Conventions.AllowAnonymousToPage("/Error");
-});
+})
+.AddMvcOptions(options => options.MaxModelBindingCollectionSize = formValueLimit);
 
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddSingleton<AppTime>();

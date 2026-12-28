@@ -1649,7 +1649,7 @@ a.brigade-top-detail-link:hover {
     /* flex центрирует точку по высоте строки; vertical-align: middle равнялся по строчным буквам. */
     display: inline-flex;
     align-items: center;
-    gap: 0.35rem;
+    gap: 0.6rem;
 }
 
 .nav-menu-text > .nav-lamp {
