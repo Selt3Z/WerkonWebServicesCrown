@@ -40,7 +40,7 @@ public sealed class IndexModel(CrownApiClient api) : PageModel
 
     public List<string> Workshops { get; private set; } = [];
 
-    /// <summary>Показать архивные (связано с «Скрывать архивные по умолчанию»).</summary>
+    /// <summary>Архивация отключена — в списке всегда без архивных.</summary>
     public bool ShowArchived { get; private set; }
 
     public List<ServiceRequestListItem> Items { get; private set; } = [];
@@ -142,22 +142,12 @@ public sealed class IndexModel(CrownApiClient api) : PageModel
     }
 
     /// <summary>
-    /// В query может быть showArchived=false&amp;true (hidden+checkbox) — true, если хоть одно true.
-    /// Нет параметра — настройка HideArchivedByDefault.
+    /// Архивация отключена: query showArchived и настройка HideArchivedByDefault больше не открывают архив.
     /// </summary>
-    private async Task ResolveShowArchivedAsync()
+    private Task ResolveShowArchivedAsync()
     {
-        if (Request.Query.TryGetValue("showArchived", out var values))
-        {
-            ShowArchived = values.Any(v => string.Equals(v, "true", StringComparison.OrdinalIgnoreCase));
-            return;
-        }
-
-        var settings = await api.GetAsync<SettingsResponse>("api/settings", HttpContext.RequestAborted);
-        if (settings.Ok && settings.Data is not null)
-        {
-            ShowArchived = !settings.Data.HideArchivedByDefault;
-        }
+        ShowArchived = false;
+        return Task.CompletedTask;
     }
 
     private async Task LoadAssigneesAsync()

@@ -20,8 +20,8 @@ public sealed class EquipmentModel(CrownApiClient api) : PageModel
     [BindProperty(SupportsGet = true)]
     public bool FreeOnly { get; set; }
 
-    [BindProperty(SupportsGet = true)]
-    public bool Archived { get; set; }
+    /// <summary>Архивация отключена — в списке всегда без архивных.</summary>
+    public bool Archived { get; private set; }
 
     public List<EquipmentAsset> Items { get; private set; } = [];
 

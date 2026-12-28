@@ -269,13 +269,13 @@
                     const toggle = document.createElement('button');
                     toggle.type = 'submit';
                     toggle.className = r.isResolved ? 'btn btn-sm btn-outline-success' : 'btn btn-sm btn-outline-warning';
-                    toggle.textContent = r.isResolved ? 'Выполнено' : 'Не устранено';
+                    toggle.textContent = r.isResolved ? 'Устранено' : 'Не устранено';
                     form.appendChild(toggle);
                     row.appendChild(form);
                 } else {
                     const badge = document.createElement('span');
                     badge.className = r.isResolved ? 'badge bg-success' : 'badge bg-warning text-dark';
-                    badge.textContent = r.isResolved ? 'Выполнено' : 'Не устранено';
+                    badge.textContent = r.isResolved ? 'Устранено' : 'Не устранено';
                     row.appendChild(badge);
                 }
                 list.appendChild(row);

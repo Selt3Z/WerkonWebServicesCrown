@@ -9,6 +9,8 @@ public sealed class BrigadeInspectionRemarkResponse
     public string Text { get; set; } = string.Empty;
     public string? Comment { get; set; }
     public bool IsManual { get; set; }
+    public bool IsResolved { get; set; }
+    public DateTimeOffset? ResolvedAt { get; set; }
     public int SortOrder { get; set; }
 }
 
@@ -91,6 +93,9 @@ public sealed class SaveInspectionRemarkRequest
     public string? Comment { get; set; }
 
     public bool IsManual { get; set; }
+
+    /// <summary>Устранено.</summary>
+    public bool IsResolved { get; set; }
 }
 
 public sealed class SaveBrigadeInspectionRequest

@@ -1,6 +1,6 @@
 namespace Crown.Domain.Entities;
 
-/// <summary>Нарушение (пункт акта) в проверке бригады. Зеркало <see cref="StoppageRemark"/> без «устранено».</summary>
+/// <summary>Нарушение (пункт акта) в проверке бригады. Зеркало <see cref="StoppageRemark"/>.</summary>
 public sealed class BrigadeInspectionRemark
 {
     public Guid Id { get; set; }
@@ -20,6 +20,11 @@ public sealed class BrigadeInspectionRemark
 
     /// <summary>true = внештатный пункт «Вручную».</summary>
     public bool IsManual { get; set; }
+
+    /// <summary>Устранено (влияет на рейтинг).</summary>
+    public bool IsResolved { get; set; }
+
+    public DateTimeOffset? ResolvedAt { get; set; }
 
     public int SortOrder { get; set; }
 }

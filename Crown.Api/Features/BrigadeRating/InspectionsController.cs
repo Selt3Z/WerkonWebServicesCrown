@@ -924,6 +924,8 @@ public sealed class InspectionsController(
                         Text = text,
                         Comment = comment,
                         IsManual = true,
+                        IsResolved = r.IsResolved,
+                        ResolvedAt = r.IsResolved ? DateTimeOffset.UtcNow : null,
                         SortOrder = order
                     });
                     continue;
@@ -977,6 +979,8 @@ public sealed class InspectionsController(
                 Text = text,
                 Comment = comment,
                 IsManual = false,
+                IsResolved = r.IsResolved,
+                ResolvedAt = r.IsResolved ? DateTimeOffset.UtcNow : null,
                 SortOrder = order
             });
         }
@@ -1081,6 +1085,8 @@ public sealed class InspectionsController(
             Text = r.Text,
             Comment = r.Comment,
             IsManual = r.IsManual,
+            IsResolved = r.IsResolved,
+            ResolvedAt = r.ResolvedAt,
             SortOrder = r.SortOrder
         }).ToList();
         return item;

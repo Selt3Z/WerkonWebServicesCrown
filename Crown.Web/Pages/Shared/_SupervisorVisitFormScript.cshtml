@@ -85,12 +85,12 @@
                     <div class="catalog-picker remark-picker" data-catalog="act">
                         <input type="hidden" class="catalog-picker-id remark-act" name="Input.Violations[${i}].ActItemId" value="" />
                         <input type="hidden" class="catalog-picker-manual remark-ismanual" name="Input.Violations[${i}].IsManual" value="true" />
-                        <input class="form-control catalog-picker-input remark-text" name="Input.Violations[${i}].ViolationTypeText" value="" autocomplete="off" placeholder="Поиск или новый пункт…" />
+                        <textarea class="form-control catalog-picker-input remark-text" name="Input.Violations[${i}].ViolationTypeText" rows="3" autocomplete="off" placeholder="Поиск или новый пункт…"></textarea>
                     </div>
                 </div>
                 <div class="mb-2" style="grid-column: 1 / -1;">
                     <label class="form-label">Описание</label>
-                    <input class="form-control" name="Input.Violations[${i}].Description" value="" />
+                    <textarea class="form-control" name="Input.Violations[${i}].Description" rows="3"></textarea>
                 </div>
                 <div class="mb-2">
                     <label class="form-label">Принятые меры</label>

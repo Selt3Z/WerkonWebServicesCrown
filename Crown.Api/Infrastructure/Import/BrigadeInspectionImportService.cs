@@ -3,6 +3,7 @@ using Crown.Contracts.Common;
 using Crown.Contracts.Import;
 using Crown.Domain.Entities;
 using Crown.Infrastructure.Persistence;
+using Crown.Infrastructure.Time;
 using Microsoft.EntityFrameworkCore;
 
 namespace Crown.Infrastructure.Import;
@@ -14,7 +15,8 @@ namespace Crown.Infrastructure.Import;
 /// </summary>
 public sealed class BrigadeInspectionImportService(
     AppDbContext db,
-    BrigadeStoppageImportService stoppageImport)
+    BrigadeStoppageImportService stoppageImport,
+    AppTimeZone time)
 {
     private const string RowErrorDateRequired = "date_required";
     private const string RowErrorDateInvalid = "date_invalid";
@@ -38,6 +40,7 @@ public sealed class BrigadeInspectionImportService(
             throw new SpreadsheetImportException(ApiErrorCodes.SpreadsheetImportMappingRequired);
         }
 
+        var today = time.GetToday();
         var supervisingProfile = kind is BrigadeInspectionKind.Supervising or BrigadeInspectionKind.Ppk;
 
         var data = SpreadsheetImportFileHelper.DecodeBase64(request.FileBase64);
@@ -190,7 +193,7 @@ public sealed class BrigadeInspectionImportService(
             if (kind == BrigadeInspectionKind.Okn && oknGroups.TryGetValue(dedupeKey, out var grouped))
             {
                 // Повторная строка того же предписания дописывает нарушения, отдельную проверку не создаёт.
-                AppendRemarks(grouped, remarkLines, actIndex);
+                AppendRemarks(grouped, remarkLines, actIndex, today);
                 continue;
             }
 
@@ -309,7 +312,7 @@ public sealed class BrigadeInspectionImportService(
                 CreatedAt = now
             };
 
-            AppendRemarks(entity, remarkLines, actIndex);
+            AppendRemarks(entity, remarkLines, actIndex, today);
             if (kind == BrigadeInspectionKind.Okn)
             {
                 oknGroups[dedupeKey] = entity;
@@ -600,8 +603,14 @@ public sealed class BrigadeInspectionImportService(
     private static void AppendRemarks(
         BrigadeInspection entity,
         List<(string Text, string Comment)> remarkLines,
-        CatalogTextLookup.ActCatalogIndex actIndex)
+        CatalogTextLookup.ActCatalogIndex actIndex,
+        DateOnly today)
     {
+        // Дата записи в прошлом или календарная дата устранения — «Устранено».
+        // Ручной текст в дате устранения закрытием не считается.
+        var resolved = entity.ReportDate < today
+            || entity.FixDate is not null;
+        var resolvedAt = resolved ? DateTimeOffset.UtcNow : (DateTimeOffset?)null;
         var sort = entity.Remarks.Count;
         foreach (var (text, comment) in remarkLines)
         {
@@ -623,6 +632,8 @@ public sealed class BrigadeInspectionImportService(
                 Text = snapshot,
                 Comment = NullIfEmpty(comment),
                 IsManual = isManual,
+                IsResolved = resolved,
+                ResolvedAt = resolvedAt,
                 SortOrder = sort++
             });
         }

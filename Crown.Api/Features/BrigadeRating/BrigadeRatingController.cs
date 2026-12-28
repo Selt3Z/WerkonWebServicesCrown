@@ -374,7 +374,8 @@ public sealed class BrigadeRatingController(
                 r.Inspection.BrigadeUserId,
                 r.Inspection.BrigadeNumberSnapshot,
                 r.Inspection.SequenceNo,
-                r.Comment
+                r.Comment,
+                r.IsResolved
             })
             .ToListAsync(cancellationToken);
 
@@ -400,7 +401,7 @@ public sealed class BrigadeRatingController(
                 Brigade = string.IsNullOrWhiteSpace(number) ? name : $"{name} №{number}".Trim(),
                 SequenceNo = r.SequenceNo,
                 Comment = r.Comment,
-                IsResolved = null
+                IsResolved = r.IsResolved
             });
         }
 
@@ -1408,7 +1409,7 @@ public sealed class BrigadeRatingController(
         var unresolved = remarkFlat.Count(x => !x.IsResolved);
         // Часы карточки/рейтинга: остановки + «Остановка работ, ч» из сводки СВ.
 
-        // Проверки + ППК (закрытие нарушения = FixDate / manual на родителе).
+        // Проверки + ППК: устранение на каждом нарушении (IsResolved).
         var inspections = await db.BrigadeInspections.AsNoTracking()
             .Include(x => x.Remarks)
             .Where(x => x.ReportDate >= start && x.ReportDate <= end)
@@ -1428,12 +1429,9 @@ public sealed class BrigadeRatingController(
             .Where(x => x.VisitDate >= prevStart && x.VisitDate <= prevEnd)
             .ToListAsync(cancellationToken);
 
-        static bool InspectionClaimResolved(BrigadeInspection insp) =>
-            insp.FixDate is not null || insp.FixDateIsManual;
-
         // Нарушения = остановки + проверки/ППК + сводка СВ.
         var inspClaimTexts = inspections
-            .SelectMany(insp => insp.Remarks.Select(r => (Text: r.Text, Resolved: InspectionClaimResolved(insp))))
+            .SelectMany(insp => insp.Remarks.Select(r => (Text: r.Text, Resolved: r.IsResolved)))
             .ToList();
         var stopClaimTexts = remarkFlat
             .Select(r => (Text: r.Text, Resolved: r.IsResolved))
@@ -1447,7 +1445,7 @@ public sealed class BrigadeRatingController(
         var unresolvedClaims = claimCount - resolvedClaims;
 
         var prevInspClaimTexts = prevInspections
-            .SelectMany(insp => insp.Remarks.Select(r => (Text: r.Text, Resolved: InspectionClaimResolved(insp))))
+            .SelectMany(insp => insp.Remarks.Select(r => (Text: r.Text, Resolved: r.IsResolved)))
             .ToList();
         var prevSvClaimTexts = prevSvVisits
             .SelectMany(v => v.Violations.Select(x => (Text: x.ViolationTypeText, Resolved: false)))
@@ -1492,7 +1490,7 @@ public sealed class BrigadeRatingController(
                 var stoppageHours = stops.Sum(x => x.Hours);
                 var stoppages = stops.Count;
                 var inspRemarks = insps.SelectMany(x => x.Remarks).ToList();
-                var openInsp = insps.Sum(i => InspectionClaimResolved(i) ? 0 : i.Remarks.Count);
+                var openInsp = insps.SelectMany(i => i.Remarks).Count(r => !r.IsResolved);
                 var openSv = svViolations.Count; // в сводке СВ нет флага устранения
                 var claimTotal = stopRemarks.Count + inspRemarks.Count + svViolations.Count;
                 var openClaim = openStop + openInsp + openSv;

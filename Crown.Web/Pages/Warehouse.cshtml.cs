@@ -26,8 +26,8 @@ public sealed class WarehouseModel(CrownApiClient api) : PageModel
     [BindProperty(SupportsGet = true)]
     public bool Shortage { get; set; }
 
-    [BindProperty(SupportsGet = true)]
-    public bool Archived { get; set; }
+    /// <summary>Архивация отключена — в списке всегда без архивных.</summary>
+    public bool Archived { get; private set; }
 
     public List<WarehousePart> Items { get; private set; } = [];
 

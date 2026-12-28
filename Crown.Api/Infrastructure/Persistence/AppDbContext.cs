@@ -592,6 +592,7 @@ public sealed class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRo
             entity.Property(x => x.Text).HasMaxLength(4000).IsRequired();
             entity.Property(x => x.Comment).HasMaxLength(1000);
             entity.HasIndex(x => x.InspectionId);
+            entity.HasIndex(x => x.IsResolved);
             entity.HasIndex(x => x.ActItemId);
             entity.HasOne(x => x.Inspection)
                 .WithMany(x => x.Remarks)

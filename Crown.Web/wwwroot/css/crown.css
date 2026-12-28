@@ -1504,6 +1504,12 @@ a.brigade-top-detail-link:hover {
     margin-bottom: 0.35rem;
 }
 
+/* Вид/описание нарушения — не одна строка, текст пункта акта часто длинный. */
+.sv-violation-row textarea.form-control {
+    min-height: 4.4rem;
+    resize: vertical;
+}
+
 /* Поиск по справочнику (остановки / проверки / work). */
 .catalog-picker {
     position: relative;

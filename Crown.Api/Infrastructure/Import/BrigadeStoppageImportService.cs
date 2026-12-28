@@ -6,6 +6,7 @@ using Crown.Domain.Entities;
 using Crown.Features.BrigadeRating;
 using Crown.Infrastructure.Identity;
 using Crown.Infrastructure.Persistence;
+using Crown.Infrastructure.Time;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
@@ -47,11 +48,13 @@ public sealed class BrigadeStoppageImportService
 
     private readonly AppDbContext _db;
     private readonly UserManager<ApplicationUser> _users;
+    private readonly AppTimeZone _time;
 
-    public BrigadeStoppageImportService(AppDbContext db, UserManager<ApplicationUser> users)
+    public BrigadeStoppageImportService(AppDbContext db, UserManager<ApplicationUser> users, AppTimeZone time)
     {
         _db = db;
         _users = users;
+        _time = time;
     }
 
     public SpreadsheetImportPreviewResponse Preview(byte[] data, string? fileName) =>
@@ -65,6 +68,7 @@ public sealed class BrigadeStoppageImportService
         var data = SpreadsheetImportFileHelper.DecodeBase64(request.FileBase64);
         SpreadsheetImportFileHelper.ValidateFile(data, fileName: null);
 
+        var today = _time.GetToday();
         var response = new SpreadsheetImportCommitResponse();
 
         using var workbook = SpreadsheetImportFileHelper.OpenWorkbook(data);
@@ -222,6 +226,9 @@ public sealed class BrigadeStoppageImportService
             };
 
             var sort = 0;
+            // Дата в прошлом — пункты сразу «Устранено», как при ручном вводе.
+            var resolved = reportDate.Value < today;
+            var resolvedAt = resolved ? DateTimeOffset.UtcNow : (DateTimeOffset?)null;
             foreach (var (text, comment) in remarkTexts)
             {
                 // Только привязка к уже существующему пункту — в справочник ничего не пишем.
@@ -243,7 +250,8 @@ public sealed class BrigadeStoppageImportService
                     Text = snapshot,
                     Comment = comment,
                     IsManual = isManual,
-                    IsResolved = false,
+                    IsResolved = resolved,
+                    ResolvedAt = resolvedAt,
                     SortOrder = sort
                 });
             }

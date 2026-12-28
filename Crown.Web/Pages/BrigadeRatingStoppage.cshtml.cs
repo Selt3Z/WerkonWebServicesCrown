@@ -518,7 +518,8 @@ public sealed class BrigadeRatingStoppageModel(CrownApiClient api, AppTime time)
                 ActItemId = r.ActItemId,
                 Text = r.Text ?? string.Empty,
                 Comment = r.Comment,
-                IsManual = r.IsManual
+                IsManual = r.IsManual,
+                IsResolved = r.IsResolved
             })
             .ToList();
         // Нарушения необязательны: пустая проверка тоже сохраняется.
@@ -1044,7 +1045,8 @@ public sealed class BrigadeRatingStoppageModel(CrownApiClient api, AppTime time)
                 ActItemId = r.ActItemId,
                 Text = r.Text,
                 Comment = r.Comment,
-                IsManual = r.IsManual || r.ActItemId is null
+                IsManual = r.IsManual || r.ActItemId is null,
+                IsResolved = r.IsResolved
             })
             .ToList()
     };

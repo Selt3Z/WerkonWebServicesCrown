@@ -235,6 +235,12 @@ namespace Crown.Api.Infrastructure.Persistence.Migrations
                     b.Property<bool>("IsManual")
                         .HasColumnType("boolean");
 
+                    b.Property<bool>("IsResolved")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTimeOffset?>("ResolvedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<int>("SortOrder")
                         .HasColumnType("integer");
 
@@ -248,6 +254,8 @@ namespace Crown.Api.Infrastructure.Persistence.Migrations
                     b.HasIndex("ActItemId");
 
                     b.HasIndex("InspectionId");
+
+                    b.HasIndex("IsResolved");
 
                     b.ToTable("BrigadeInspectionRemarks");
                 });

@@ -110,6 +110,35 @@ public sealed class BrigadeInspectionOptionalRemarksTests : IClassFixture<CrownA
         Assert.Equal(0, rank.ClaimCount);
     }
 
+    [Fact]
+    public async Task RemarkResolved_SavesAndCountsInDashboard()
+    {
+        using var client = CreateCookieClient();
+        await LoginAdminAsync(client);
+        var brigadeId = await CreateBrigadeAsync(client, "904");
+
+        var created = await CreateInspectionAsync(
+            client,
+            brigadeId,
+            remarks:
+            [
+                new SaveInspectionRemarkRequest { Text = "Открытое", IsManual = true, IsResolved = false },
+                new SaveInspectionRemarkRequest { Text = "Закрытое", IsManual = true, IsResolved = true }
+            ]);
+        Assert.Equal(2, created.Remarks.Count);
+        Assert.Contains(created.Remarks, r => r.Text == "Закрытое" && r.IsResolved);
+        Assert.Contains(created.Remarks, r => r.Text == "Открытое" && !r.IsResolved);
+
+        var dash = await client.GetFromJsonAsync<BrigadeRatingDashboardResponse>(
+            "/api/brigade-rating/dashboard?from=2000-01-01&to=2099-12-31",
+            Json);
+        Assert.NotNull(dash);
+        var rank = Assert.Single(dash.BrigadeRanking, x => x.BrigadeUserId == brigadeId);
+        Assert.Equal(2, rank.ClaimCount);
+        Assert.Equal(1, rank.ResolvedClaimCount);
+        Assert.Equal(1, rank.UnresolvedClaimCount);
+    }
+
     private HttpClient CreateCookieClient() =>
         _factory.CreateClient(new WebApplicationFactoryClientOptions
         {
