@@ -1,10 +1,13 @@
 using System.Reflection;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using Crown.Contracts.System;
 using Crown.Infrastructure.Api;
 using Crown.Infrastructure.Backups;
+using Crown.Infrastructure.Diagnostics;
 using Crown.Infrastructure.Identity;
+using Crown.Infrastructure.Persistence;
 
 namespace Crown.Features.System;
 
@@ -13,10 +16,17 @@ namespace Crown.Features.System;
 public sealed class ApplicationInfoController : ControllerBase
 {
     private readonly BackupStatusReader _backupStatusReader;
+    private readonly AppDbContext _dbContext;
+    private readonly SystemDiagnosticsService _diagnostics;
 
-    public ApplicationInfoController(BackupStatusReader backupStatusReader)
+    public ApplicationInfoController(
+        BackupStatusReader backupStatusReader,
+        AppDbContext dbContext,
+        SystemDiagnosticsService diagnostics)
     {
         _backupStatusReader = backupStatusReader;
+        _dbContext = dbContext;
+        _diagnostics = diagnostics;
     }
 
     [HttpGet("version")]
@@ -40,18 +50,27 @@ public sealed class ApplicationInfoController : ControllerBase
     {
         var backup = await _backupStatusReader.ReadAsync(cancellationToken);
 
-        // Только бэкап-сигналы из status.json — без схемы БД (клиенту бесполезно) и без docker/df.
+        // Те же красные сигналы, что на /system: баннер бэкапа, БД, схема, диски ≥90%. Docker не трогаем.
         var backupFailed = string.Equals(backup.LastStatus, "error", StringComparison.OrdinalIgnoreCase);
         var backupStale = IsBackupStale(backup);
         var backupNotOkToday = !backup.BackupOkToday;
+        var databaseHealthy = await _dbContext.Database.CanConnectAsync(cancellationToken);
+        var schemaAlert = false;
+        if (databaseHealthy && _dbContext.Database.IsRelational())
+        {
+            schemaAlert = (await _dbContext.Database.GetPendingMigrationsAsync(cancellationToken)).Any();
+        }
+
+        var disks = await _diagnostics.GetDisksAsync(cancellationToken);
 
         return Ok(new SystemAdminAlertsResponse
         {
             HasBackupAlert = backupNotOkToday,
             HasBackupFailedAlert = backupFailed,
             HasBackupStaleAlert = backupStale,
-            HasSchemaAlert = false,
-            HasDiskAlert = false
+            HasSchemaAlert = schemaAlert,
+            HasDiskAlert = disks.Any(d => d.UsedPercent >= 90),
+            HasDatabaseAlert = !databaseHealthy
         });
     }
 

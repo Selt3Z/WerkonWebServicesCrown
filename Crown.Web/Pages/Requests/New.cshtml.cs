@@ -80,6 +80,26 @@ public sealed class NewModel(CrownApiClient api, AppTime time) : PageModel
     }
 
     /// <summary>Активные услуги/узлы каталога исполнителя — для второго выпадающего списка.</summary>
+    public async Task<IActionResult> OnGetAssigneesAsync(Guid? initiatorUserId)
+    {
+        if (!CanPickInitiator)
+        {
+            return Forbid();
+        }
+
+        var url = initiatorUserId is Guid id && id != Guid.Empty
+            ? $"api/requests/assignees?forUserId={id}"
+            : "api/requests/assignees";
+        var result = await api.GetAsync<List<RequestAssignee>>(url, HttpContext.RequestAborted);
+        if (result.IsUnauthorized)
+        {
+            return Challenge();
+        }
+
+        var payload = (result.Data ?? []).Select(x => new { id = x.Id, userName = x.UserName, displayName = x.DisplayName });
+        return new JsonResult(payload);
+    }
+
     public async Task<IActionResult> OnGetServicesJsonAsync(Guid ownerUserId)
     {
         if (ownerUserId == Guid.Empty)
@@ -322,7 +342,13 @@ public sealed class NewModel(CrownApiClient api, AppTime time) : PageModel
     {
         MaxAttachmentFileMb = await AttachmentLimitUi.LoadMbAsync(api, HttpContext.RequestAborted);
 
-        var assignees = await api.GetAsync<List<RequestAssignee>>("api/requests/assignees", HttpContext.RequestAborted);
+        // Админ выбирает инициатора — список исполнителей перезагружается в браузере.
+        var assigneesUrl = !CanPickInitiator && CurrentUserId is Guid me
+            ? $"api/requests/assignees?forUserId={me}"
+            : Input.InitiatorUserId is Guid picked && picked != Guid.Empty
+                ? $"api/requests/assignees?forUserId={picked}"
+                : "api/requests/assignees";
+        var assignees = await api.GetAsync<List<RequestAssignee>>(assigneesUrl, HttpContext.RequestAborted);
         if (assignees.IsUnauthorized)
         {
             return Challenge();

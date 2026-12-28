@@ -16,9 +16,6 @@ public sealed class PbiotRunModel(CrownApiClient api) : PageModel
     [BindProperty(Name = "attempt", SupportsGet = true)]
     public Guid? AttemptId { get; set; }
 
-    [BindProperty]
-    public string? Password { get; set; }
-
     public PbiotQuizResponse? Quiz { get; private set; }
 
     public string? Error { get; private set; }
@@ -37,7 +34,7 @@ public sealed class PbiotRunModel(CrownApiClient api) : PageModel
             return load is RedirectResult ? Redirect($"/pbiot/done?attempt={AttemptId}") : load;
         }
 
-        // Полноту ответов проверяет API: по истечении времени принимается и неполная форма.
+        // Неполная форма принимается: пропущенный вопрос API засчитывает как ошибку.
         // Словарь биндит только первое значение, поэтому чекбоксы собираем из формы сами.
         foreach (var question in Quiz.Questions.Where(q => q.IsMultiple))
         {
@@ -68,12 +65,12 @@ public sealed class PbiotRunModel(CrownApiClient api) : PageModel
         return Redirect($"/pbiot/done?attempt={Quiz.AttemptId}");
     }
 
-    // Вызывается из диалога в шапке через fetch: при неверном пароле заполненные ответы не теряются.
+    // Вызывается из диалога в шапке через fetch: при ошибке заполненные ответы не теряются.
     public async Task<IActionResult> OnPostCancelAsync()
     {
         var result = await api.PostAsync<NoContent>(
             "api/pbiot/cancel",
-            new PbiotCancelRequest { AttemptId = AttemptId ?? Guid.Empty, Password = Password },
+            new PbiotCancelRequest { AttemptId = AttemptId ?? Guid.Empty },
             HttpContext.RequestAborted);
 
         if (result.IsUnauthorized)

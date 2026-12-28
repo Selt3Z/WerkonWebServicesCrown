@@ -305,6 +305,10 @@ public sealed class BrigadeRankItemResponse
     public Guid BrigadeUserId { get; set; }
     public string BrigadeName { get; set; } = string.Empty;
     public string MasterName { get; set; } = string.Empty;
+
+    /// <summary>Цех бригады — для раскраски имени.</summary>
+    public string? Workshop { get; set; }
+
     public int StoppageCount { get; set; }
 
     /// <summary>Пункты остановок.</summary>

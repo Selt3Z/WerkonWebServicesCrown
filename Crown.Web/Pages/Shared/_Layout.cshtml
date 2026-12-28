@@ -5,6 +5,13 @@
     // Лампочка только админу; ошибка API её просто не показывает.
     var hasNewFeedback = isAdmin
         && (await Api.GetAsync<bool>("api/feedback/awaiting", Context.RequestAborted)).Data;
+    // Любой красный сигнал на /system. Если API алертов недоступен — страница покажет ошибку, лампочку тоже зажигаем.
+    var hasSystemAlert = false;
+    if (isAdmin)
+    {
+        var alerts = await Api.GetAsync<SystemAdminAlerts>("api/system/admin-alerts", Context.RequestAborted);
+        hasSystemAlert = !alerts.Ok || alerts.Data?.HasAnyAlert == true;
+    }
     // Исполнителем может быть только «Подразделение», остальных не опрашиваем.
     var hasUnseenRequests = User.IsInRole(AppRoles.Department)
         && (await Api.GetAsync<bool>("api/requests/unseen", Context.RequestAborted)).Data;
@@ -144,22 +151,19 @@
                         </a>
                     </div>
                 }
+                @if (!User.IsInRole(AppRoles.Brigade))
+                {
                 <div class="nav-item">
                     <a class="nav-link @Active("/catalog-parts")" href="/catalog-parts">
                         <span class="bi bi-journal-text-nav-menu nav-menu-icon" aria-hidden="true"></span>
                         <span class="nav-menu-text">Каталог</span>
                     </a>
                 </div>
+                }
                 <div class="nav-item">
                     <a class="nav-link @Active("/personnel")" href="/personnel">
                         <span class="bi bi-users-nav-menu nav-menu-icon" aria-hidden="true"></span>
                         <span class="nav-menu-text">Персонал</span>
-                    </a>
-                </div>
-                <div class="nav-item">
-                    <a class="nav-link @Active("/timesheet")" href="/timesheet">
-                        <span class="bi bi-table-nav-menu nav-menu-icon" aria-hidden="true"></span>
-                        <span class="nav-menu-text">Табель</span>
                     </a>
                 </div>
                 @if (canViewSummary)
@@ -232,7 +236,13 @@
                         <div class="nav-item">
                             <a class="nav-link @Active("/system")" href="/system">
                                 <span class="bi bi-heart-pulse-nav-menu nav-menu-icon" aria-hidden="true"></span>
-                                <span class="nav-menu-text">Состояние системы</span>
+                                <span class="nav-menu-text">
+                                    Состояние системы
+                                    @if (hasSystemAlert)
+                                    {
+                                        <span class="nav-lamp" role="img" aria-label="есть проблема" title="Есть проблемы в состоянии системы"></span>
+                                    }
+                                </span>
                             </a>
                         </div>
                     }

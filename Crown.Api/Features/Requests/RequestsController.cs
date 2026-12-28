@@ -48,12 +48,46 @@ public sealed class RequestsController : ControllerBase
         _reservations = reservations;
     }
 
-    /// <summary>Активные Department + CanBeExecutor — исполнитель / фильтр исполнителя.</summary>
+    /// <summary>Цеха бригад — для фильтра списка заявок у тех, кто видит все заявки.</summary>
+    [HttpGet("workshops")]
+    public async Task<ActionResult<List<string>>> GetWorkshops(CancellationToken cancellationToken)
+    {
+        if (!await CanViewAllRequestsAsync(cancellationToken))
+        {
+            return Ok(new List<string>());
+        }
+
+        var workshops = await _db.Users.AsNoTracking()
+            .Where(x => x.BrigadeWorkshop != null && x.BrigadeWorkshop != "")
+            .Select(x => x.BrigadeWorkshop!)
+            .ToListAsync(cancellationToken);
+        return Ok(workshops
+            .Select(x => x.Trim())
+            .Where(x => x.Length > 0)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(x => x, StringComparer.OrdinalIgnoreCase)
+            .ToList());
+    }
+
+    /// <summary>
+    /// Активные Department + CanBeExecutor — исполнитель / фильтр исполнителя.
+    /// forUserId — инициатор: список сужается до доступных ему исполнителей.
+    /// </summary>
     [HttpGet("assignees")]
     public async Task<ActionResult<List<RequestAssigneeResponse>>> GetAssignees(
+        [FromQuery] Guid? forUserId,
         CancellationToken cancellationToken)
     {
         var users = await _userManager.GetUsersInRoleAsync(AppRoles.Department);
+        if (forUserId is Guid initiator && initiator != Guid.Empty
+            && (initiator == GetUserId() || User.IsInRole(AppRoles.Administrator)))
+        {
+            var allowed = await AllowedExecutorsAsync(initiator, cancellationToken);
+            if (allowed is not null)
+            {
+                users = users.Where(x => allowed.Contains(x.Id)).ToList();
+            }
+        }
         var items = users
             .Where(x => x.IsActive && x.CanBeExecutor)
             .OrderBy(x => x.DisplayName)
@@ -110,6 +144,7 @@ public sealed class RequestsController : ControllerBase
         [FromQuery] Guid? initiatorUserId = null,
         [FromQuery] Guid? executorUserId = null,
         [FromQuery] bool? acknowledged = null,
+        [FromQuery] string? workshop = null,
         CancellationToken cancellationToken = default)
     {
         var (normalizedSkip, normalizedTake) = QueryPagingExtensions.NormalizePaging(skip, take);
@@ -142,6 +177,14 @@ public sealed class RequestsController : ControllerBase
         if (acknowledged is bool ack)
         {
             query = query.Where(x => x.Acknowledged == ack);
+        }
+
+        // Цех — у инициатора-бригады. Фильтр только для тех, кто видит все заявки.
+        if (!string.IsNullOrWhiteSpace(workshop) && await CanViewAllRequestsAsync(cancellationToken))
+        {
+            var ws = workshop.Trim().ToLower();
+            query = query.Where(x => _db.Users.Any(u => u.Id == x.InitiatorUserId
+                && u.BrigadeWorkshop != null && u.BrigadeWorkshop.Trim().ToLower() == ws));
         }
 
         if (!string.IsNullOrWhiteSpace(search))
@@ -415,6 +458,17 @@ public sealed class RequestsController : ControllerBase
             {
                 error = "executor_invalid",
                 message = "Выберите активного исполнителя с ролью «Подразделение»."
+            });
+        }
+
+        // Доступ к исполнителям задаёт админ; без настройки доступны все.
+        if (await AllowedExecutorsAsync(initiatorUser.Id, cancellationToken) is { } allowedExecutors
+            && !allowedExecutors.Contains(executorUser.Id))
+        {
+            return BadRequest(new
+            {
+                error = "executor_not_allowed",
+                message = "Этому инициатору нельзя направлять заявки выбранному исполнителю."
             });
         }
 
@@ -770,9 +824,13 @@ public sealed class RequestsController : ControllerBase
                     return BadRequest(new { error = "invalid_status", message = rejectErr });
                 }
 
-                if (string.IsNullOrWhiteSpace(request.ExecutorComment))
+                if (!HasDetailedComment(request.ExecutorComment))
                 {
-                    return BadRequest(new { error = "comment_required", message = "Чтобы отклонить заявку, нужен комментарий." });
+                    return BadRequest(new
+                    {
+                        error = "comment_too_short",
+                        message = "Для отклонения напишите развернутый комментарий, иначе инициатор подаст идентичную заявку в виду непонимания причины отклонения."
+                    });
                 }
 
                 await _reservations.ReleaseAsync(entity, cancellationToken);
@@ -787,9 +845,13 @@ public sealed class RequestsController : ControllerBase
                     return BadRequest(new { error = "invalid_status", message = returnErr });
                 }
 
-                if (string.IsNullOrWhiteSpace(request.ExecutorComment))
+                if (!HasDetailedComment(request.ExecutorComment))
                 {
-                    return BadRequest(new { error = "comment_required", message = "Чтобы вернуть заявку, нужен комментарий." });
+                    return BadRequest(new
+                    {
+                        error = "comment_too_short",
+                        message = "Для возврата напишите развернутый комментарий описывающий причину."
+                    });
                 }
 
                 await _reservations.ReleaseAsync(entity, cancellationToken);
@@ -1289,6 +1351,16 @@ public sealed class RequestsController : ControllerBase
                 || entity.CreatedByUserId == userId);
     }
 
+    /// <summary>Исполнители, доступные инициатору; null — ограничения нет. Заглушка Guid.Empty значит «ни одного».</summary>
+    private async Task<HashSet<Guid>?> AllowedExecutorsAsync(Guid initiatorId, CancellationToken cancellationToken)
+    {
+        var ids = await _db.UserExecutorAccess.AsNoTracking()
+            .Where(x => x.UserId == initiatorId)
+            .Select(x => x.ExecutorUserId)
+            .ToListAsync(cancellationToken);
+        return ids.Count == 0 ? null : ids.Where(id => id != Guid.Empty).ToHashSet();
+    }
+
     /// <summary>Админ/диспетчер или флаг матрицы CanViewAllRequests.</summary>
     private async Task<bool> CanViewAllRequestsAsync(CancellationToken cancellationToken)
     {
@@ -1432,6 +1504,10 @@ public sealed class RequestsController : ControllerBase
         var raw = User.FindFirstValue(ClaimTypes.NameIdentifier);
         return Guid.TryParse(raw, out var id) ? id : null;
     }
+
+    /// <summary>Возврат и отклонение: комментарий не короче 10 символов после обрезки пробелов.</summary>
+    private static bool HasDetailedComment(string? comment) =>
+        (comment ?? string.Empty).Trim().Length >= 10;
 
     /// <summary>Срок исполнения не раньше «сейчас» (сравнение в UTC).</summary>
     private static bool IsDueInPast(DateTimeOffset dueAt) =>

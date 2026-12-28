@@ -107,7 +107,6 @@ public static class ApiErrorCodes
     public const string PbiotDurationInvalid = "pbiot_duration_invalid";
     public const string PbiotCandidateInvalid = "pbiot_candidate_invalid";
     public const string PbiotJournalPasswordInvalid = "pbiot_journal_password_invalid";
-    public const string PbiotAnswersRequired = "pbiot_answers_required";
     public const string PbiotBankInvalid = "pbiot_bank_invalid";
     public const string PbiotAccountProtected = "pbiot_account_protected";
     public const string PbiotAttemptInProgress = "pbiot_attempt_in_progress";

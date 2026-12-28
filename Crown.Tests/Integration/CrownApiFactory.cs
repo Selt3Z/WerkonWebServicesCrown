@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Crown.Infrastructure.Audit;
 using Crown.Infrastructure.Identity;
 using Crown.Infrastructure.Persistence;
 using Crown.Infrastructure.Pbiot;
@@ -29,6 +30,9 @@ public sealed class CrownApiFactory : WebApplicationFactory<Program>
 
     public string PbiotJournalPath => PbiotQuestionsPath + ".journal.jsonl";
 
+    public string BackupStatusPath { get; } =
+        Path.Combine(Path.GetTempPath(), "crown-backup-tests", Guid.NewGuid().ToString("N"), "status.json");
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Development");
@@ -38,6 +42,7 @@ public sealed class CrownApiFactory : WebApplicationFactory<Program>
         builder.UseSetting("Pbiot:LastAttemptPath", PbiotLastAttemptPath);
         builder.UseSetting("Pbiot:QuestionsPath", PbiotQuestionsPath);
         builder.UseSetting("Pbiot:JournalPath", PbiotJournalPath);
+        builder.UseSetting("Backup:StatusFilePath", BackupStatusPath);
 
         builder.ConfigureServices(services =>
         {
@@ -67,8 +72,11 @@ public sealed class CrownApiFactory : WebApplicationFactory<Program>
 
             // Имя БД фиксируем один раз: иначе каждый DbContext получит свой InMemory и сид «пропадёт».
             var databaseName = $"crown-integration-{Guid.NewGuid():N}";
-            services.AddDbContext<AppDbContext>(options =>
-                options.UseInMemoryDatabase(databaseName));
+            services.AddDbContext<AppDbContext>((serviceProvider, options) =>
+                options.UseInMemoryDatabase(databaseName)
+                    .AddInterceptors(
+                        serviceProvider.GetRequiredService<StringLengthSaveChangesInterceptor>(),
+                        serviceProvider.GetRequiredService<AuditSaveChangesInterceptor>()));
 
             // Сид после снятия чужих IHostedService: иначе логин некого.
             services.AddHostedService<CrownTestSeedHostedService>();

@@ -168,6 +168,12 @@ public sealed class CatalogPartsController : ControllerBase
         SaveCatalogPartRequest request,
         CancellationToken cancellationToken)
     {
+        // Каталог бригаде скрыт; чтение остаётся — из него выбирают услугу при подаче заявки.
+        if (User.IsInRole(AppRoles.Brigade))
+        {
+            return Forbid();
+        }
+
         var validationError = ValidateRequest(request);
         if (validationError is not null)
         {
@@ -211,6 +217,11 @@ public sealed class CatalogPartsController : ControllerBase
         SaveCatalogPartRequest request,
         CancellationToken cancellationToken)
     {
+        if (User.IsInRole(AppRoles.Brigade))
+        {
+            return Forbid();
+        }
+
         var validationError = ValidateRequest(request);
         if (validationError is not null)
         {
@@ -260,6 +271,11 @@ public sealed class CatalogPartsController : ControllerBase
     [HttpDelete("{id:guid}")]
     public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken)
     {
+        if (User.IsInRole(AppRoles.Brigade))
+        {
+            return Forbid();
+        }
+
         var entity = await _db.CatalogParts.FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
         if (entity is null)
         {

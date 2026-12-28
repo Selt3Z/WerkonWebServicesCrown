@@ -14,13 +14,13 @@ namespace Crown.Tests;
 public sealed class PbiotExamTimerTests
 {
     [Fact]
-    public void BeforeDeadline_AllAnswersRequired()
+    public void BeforeDeadline_PartialAnswersAccepted()
     {
         var (quiz, clock) = Create(questions: 6);
         var id = Start(quiz);
         clock.Now = clock.Now.AddMinutes(19);
 
-        Assert.Throws<PbiotQuizException>(() => quiz.Submit(id, Answers(1)));
+        Assert.Equal(1, quiz.Submit(id, Answers(1)).CorrectCount);
     }
 
     [Theory]

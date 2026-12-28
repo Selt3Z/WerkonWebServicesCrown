@@ -1,0 +1,173 @@
+@page "/settings/executor-access"
+@model ExecutorAccessModel
+@functions {
+    private static string RoleBadgeClass(string? role) => role switch
+    {
+        AppRoles.Brigade => "bg-warning text-dark",
+        AppRoles.Customer => "bg-info text-dark",
+        AppRoles.Administrator or AppRoles.Dispatcher => "bg-dark",
+        _ => "bg-primary"
+    };
+
+    private static bool Allowed(ExecutorAccessUser u, Guid executorId) =>
+        !u.Restricted || u.ExecutorIds.Contains(executorId);
+}
+@{
+    ViewData["Title"] = "Доступ к исполнителям";
+    var workshops = Model.Data.Users
+        .Where(u => u.Role == AppRoles.Brigade)
+        .GroupBy(u => (u.BrigadeWorkshop ?? string.Empty).Trim())
+        .OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase)
+        .ToList();
+    var others = Model.Data.Users.Where(u => u.Role != AppRoles.Brigade).ToList();
+    var index = 0;
+}
+
+<div class="crown-page-head">
+    <h1 class="section-title">Доступ к исполнителям</h1>
+    <a class="btn btn-outline-secondary" href="/settings">К настройкам</a>
+</div>
+
+<p class="text-muted">Отметьте, каким подразделениям пользователь может направлять заявки. Если отмечены все — ограничения нет, и новые исполнители тоже будут доступны.</p>
+
+@if (!string.IsNullOrEmpty(Model.Error))
+{
+    <div class="alert alert-danger">@Model.Error</div>
+}
+
+@if (Model.Data.Executors.Count == 0)
+{
+    <div class="alert alert-warning">Нет активных подразделений, которые могут быть исполнителями.</div>
+}
+else
+{
+    <form method="post" class="department-permissions-form">
+        <div class="crown-table-wrap department-permissions-wrap mb-3">
+            <table class="table crown-table department-permissions-table" id="executor-access-table">
+                <thead>
+                <tr>
+                    <th>Пользователь</th>
+                    @foreach (var e in Model.Data.Executors)
+                    {
+                        <th class="text-center executor-access-col" title="@e.DisplayName">@e.DisplayName</th>
+                    }
+                </tr>
+                </thead>
+                <tbody>
+                @foreach (var u in others)
+                {
+                    var i = index++;
+                    <tr class="@(!u.IsActive ? "crown-row-archived" : null)">
+                        <td title="@u.DisplayName">
+                            @u.DisplayName
+                            <span class="badge @RoleBadgeClass(u.Role) ms-1">@AppRoles.Display(u.Role)</span>
+                            @if (!u.IsActive)
+                            {
+                                <span class="badge bg-secondary ms-1">выкл.</span>
+                            }
+                            <input type="hidden" name="Rows[@i].UserId" value="@u.UserId" />
+                        </td>
+                        @for (var c = 0; c < Model.Data.Executors.Count; c++)
+                        {
+                            var ex = Model.Data.Executors[c];
+                            <td class="text-center">
+                                @* Себе заявку не подают. *@
+                                @if (ex.Id != u.UserId)
+                                {
+                                    <input class="form-check-input" type="checkbox" name="Rows[@i].ExecutorIds" value="@ex.Id" data-col="@c"
+                                           checked="@Allowed(u, ex.Id)" aria-label="@u.DisplayName — @ex.DisplayName" />
+                                }
+                            </td>
+                        }
+                    </tr>
+                }
+                @foreach (var group in workshops)
+                {
+                    var key = "ws-" + Math.Abs(group.Key.GetHashCode(StringComparison.Ordinal)).ToString("x");
+                    <tr class="executor-access-workshop" data-ws="@key">
+                        <td>
+                            <button type="button" class="btn btn-link btn-sm p-0 executor-access-toggle" aria-expanded="false">▸</button>
+                            Цех @(group.Key.Length == 0 ? "без цеха" : group.Key)
+                            <span class="text-muted">(@group.Count())</span>
+                        </td>
+                        @for (var c = 0; c < Model.Data.Executors.Count; c++)
+                        {
+                            <td class="text-center">
+                                <input class="form-check-input executor-access-ws" type="checkbox" data-col="@c" aria-label="Цех — @Model.Data.Executors[c].DisplayName" />
+                            </td>
+                        }
+                    </tr>
+                    @foreach (var u in group)
+                    {
+                        var i = index++;
+                        <tr class="executor-access-brigade d-none @(!u.IsActive ? "crown-row-archived" : null)" data-ws="@key">
+                            <td title="@u.DisplayName">
+                                @u.DisplayName
+                                <span class="badge @RoleBadgeClass(u.Role) ms-1">@AppRoles.Display(u.Role)</span>
+                                @if (!u.IsActive)
+                                {
+                                    <span class="badge bg-secondary ms-1">выкл.</span>
+                                }
+                                <input type="hidden" name="Rows[@i].UserId" value="@u.UserId" />
+                            </td>
+                            @for (var c = 0; c < Model.Data.Executors.Count; c++)
+                            {
+                                var ex = Model.Data.Executors[c];
+                                <td class="text-center">
+                                    <input class="form-check-input" type="checkbox" name="Rows[@i].ExecutorIds" value="@ex.Id" data-col="@c"
+                                           checked="@Allowed(u, ex.Id)" aria-label="@u.DisplayName — @ex.DisplayName" />
+                                </td>
+                            }
+                        </tr>
+                    }
+                }
+                </tbody>
+            </table>
+        </div>
+        <button type="submit" class="btn btn-save">Сохранить</button>
+    </form>
+}
+
+@section Scripts {
+<script>
+(() => {
+    const table = document.getElementById('executor-access-table');
+    if (!table) return;
+    const brigadeBoxes = (ws, col) =>
+        [...table.querySelectorAll(`tr.executor-access-brigade[data-ws="${ws}"] input[data-col="${col}"]`)];
+
+    // Галочка цеха: все отмечены — стоит, часть — «частично».
+    function syncWorkshop(ws, col) {
+        const boxes = brigadeBoxes(ws, col);
+        const on = boxes.filter(b => b.checked).length;
+        const head = table.querySelector(`tr.executor-access-workshop[data-ws="${ws}"] input[data-col="${col}"]`);
+        if (!head) return;
+        head.checked = boxes.length > 0 && on === boxes.length;
+        head.indeterminate = on > 0 && on < boxes.length;
+    }
+
+    table.addEventListener('change', (e) => {
+        const box = e.target;
+        if (!box.matches('input[type="checkbox"]')) return;
+        const row = box.closest('tr');
+        if (box.classList.contains('executor-access-ws')) {
+            brigadeBoxes(row.dataset.ws, box.dataset.col).forEach(b => { b.checked = box.checked; });
+        } else if (row.classList.contains('executor-access-brigade')) {
+            syncWorkshop(row.dataset.ws, box.dataset.col);
+        }
+    });
+    table.addEventListener('click', (e) => {
+        const btn = e.target.closest('.executor-access-toggle');
+        if (!btn) return;
+        const row = btn.closest('tr');
+        const open = btn.getAttribute('aria-expanded') !== 'true';
+        btn.setAttribute('aria-expanded', String(open));
+        btn.textContent = open ? '▾' : '▸';
+        table.querySelectorAll(`tr.executor-access-brigade[data-ws="${row.dataset.ws}"]`).forEach(r => r.classList.toggle('d-none', !open));
+    });
+    table.querySelectorAll('tr.executor-access-workshop').forEach(row => {
+        row.querySelectorAll('input[data-col]').forEach(h => syncWorkshop(row.dataset.ws, h.dataset.col));
+    });
+})();
+</script>
+}

@@ -85,7 +85,8 @@ public sealed class AuditLogController : ControllerBase
                 EntityType = x.EntityType,
                 Summary = x.Summary,
                 // Старые записи: User без id; Documentation файл → /documentation вместо preview
-                EntityUrl = x.EntityType == "User"
+                // Guid.Empty — схлопнутая пачка прав, ссылка уже на страницу матрицы.
+                EntityUrl = x.EntityType == "User" && x.EntityId != Guid.Empty
                     ? $"/users/edit/{x.EntityId}"
                     : x.EntityType == "Documentation"
                       && x.Summary.StartsWith("Файл:")

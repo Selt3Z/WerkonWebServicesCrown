@@ -167,9 +167,11 @@ public sealed class FeedbackNewModel(CrownApiClient api) : PageModel
             items.Add(("documentation", "Документация"));
         }
 
-        items.Add(("catalog-parts", "Каталог"));
+        if (!User.IsInRole(AppRoles.Brigade))
+        {
+            items.Add(("catalog-parts", "Каталог"));
+        }
         items.Add(("personnel", "Персонал"));
-        items.Add(("timesheet", "Табель"));
 
         if (canViewSummary)
         {

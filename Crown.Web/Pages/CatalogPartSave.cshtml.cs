@@ -31,6 +31,11 @@ public sealed class CatalogPartSaveModel(CrownApiClient api) : PageModel
 
     public async Task<IActionResult> OnGetAsync()
     {
+        if (User.IsInRole(AppRoles.Brigade))
+        {
+            return Forbid();
+        }
+
         if (IsStaff)
         {
             await LoadOwnersAsync();
@@ -80,6 +85,11 @@ public sealed class CatalogPartSaveModel(CrownApiClient api) : PageModel
 
     public async Task<IActionResult> OnPostAsync()
     {
+        if (User.IsInRole(AppRoles.Brigade))
+        {
+            return Forbid();
+        }
+
         if (IsStaff)
         {
             await LoadOwnersAsync();

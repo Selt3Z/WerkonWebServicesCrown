@@ -277,3 +277,44 @@ document.addEventListener('change', function (e) {
     }
     form.requestSubmit();
 });
+
+// Первая буква свободного текста — заглавная при отправке формы. Логины, пароли, почта,
+// коды, телефоны, поиск, имена файлов/папок и подтверждения не трогаем.
+(function () {
+    var skipName = /password|username|login|email|code|phone|search|^q$|token|file|folder|key|host|url|confirm|vin|plate|(^|\.)(user|from)$/i;
+    var skipType = /^(password|email|tel|url|search|number|date|datetime-local|time|month|week|hidden|file|checkbox|radio|color|range)$/;
+
+    function capitalize(el) {
+        var v = el.value;
+        var m = /^\s*(\S)/.exec(v);
+        if (!m) {
+            return;
+        }
+        var ch = m[1];
+        var up = ch.toLocaleUpperCase('ru-RU');
+        if (ch !== up) {
+            var i = m[0].length - 1;
+            el.value = v.slice(0, i) + up + v.slice(i + 1);
+        }
+    }
+
+    document.addEventListener('submit', function (e) {
+        var form = e.target;
+        if (!form || !form.querySelectorAll || (form.getAttribute('method') || 'get').toLowerCase() === 'get') {
+            return;
+        }
+        form.querySelectorAll('input, textarea').forEach(function (el) {
+            var type = (el.getAttribute('type') || 'text').toLowerCase();
+            if (el.tagName === 'INPUT' && skipType.test(type)) {
+                return;
+            }
+            if (el.readOnly || el.disabled) {
+                return;
+            }
+            if (skipName.test(el.name || '') || skipName.test(el.id || '')) {
+                return;
+            }
+            capitalize(el);
+        });
+    }, true);
+})();

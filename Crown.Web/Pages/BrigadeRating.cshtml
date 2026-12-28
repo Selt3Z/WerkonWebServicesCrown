@@ -1,4 +1,5 @@
 @page "/brigade-rating"
+@using System.Security.Claims
 @model BrigadeRatingModel
 @{
     ViewData["Title"] = "Рейтинг бригад";
@@ -80,6 +81,18 @@
             .ThenBy(x => x.BrigadeName)
             .ToList();
     }
+    // Своя бригада — зелёным; остальные — спокойный цвет по цеху.
+    var myBrigadeId = Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var myId) ? myId : Guid.Empty;
+    var workshopOrder = (d?.BrigadeRanking ?? [])
+        .Select(x => (x.Workshop ?? string.Empty).Trim())
+        .Where(x => x.Length > 0)
+        .Distinct(StringComparer.OrdinalIgnoreCase)
+        .OrderBy(x => x, StringComparer.OrdinalIgnoreCase)
+        .ToList();
+    var workshopByBrigade = (d?.BrigadeRanking ?? [])
+        .GroupBy(x => x.BrigadeUserId)
+        .ToDictionary(g => g.Key, g => g.First().Workshop);
+
     // Бригады с нулями в этих двух блоках не показываем.
     var hoursByBrigade = (d?.BrigadeRanking ?? [])
         .Where(x => x.TotalHours > 0)
@@ -327,7 +340,7 @@
                     {
                         <li class="brigade-rank-item">
                             <div class="brigade-rank-head">
-                                <a class="brigade-rank-name-btn brigade-click-badge"
+                                <a class="brigade-rank-name-btn brigade-click-badge @Model.BrigadeColor(row.BrigadeUserId, myBrigadeId, row.Workshop, workshopOrder)" title="@BrigadeRatingModel.BrigadeTitle(row.Workshop)"
                                    href="@UiHelpers.BuildUrl(
                                        $"/brigade-rating/brigade/{row.BrigadeUserId}",
                                        ("period", Model.Period),
@@ -504,7 +517,7 @@
                         {
                             <li>
                                 <div class="brigade-metric-head">
-                                    <span>@row.BrigadeName</span>
+                                    <span class="brigade-colored @Model.BrigadeColor(row.BrigadeUserId, myBrigadeId, workshopByBrigade.GetValueOrDefault(row.BrigadeUserId), workshopOrder)" title="@BrigadeRatingModel.BrigadeTitle(workshopByBrigade.GetValueOrDefault(row.BrigadeUserId))">@row.BrigadeName</span>
                                     <strong>@row.TotalHours.ToString("0.##") ч</strong>
                                 </div>
                                 <div class="brigade-rank-bar-track" aria-hidden="true">
@@ -529,7 +542,7 @@
                         {
                             <li>
                                 <div class="brigade-metric-head">
-                                    <span>@row.BrigadeName</span>
+                                    <span class="brigade-colored @Model.BrigadeColor(row.BrigadeUserId, myBrigadeId, workshopByBrigade.GetValueOrDefault(row.BrigadeUserId), workshopOrder)" title="@BrigadeRatingModel.BrigadeTitle(workshopByBrigade.GetValueOrDefault(row.BrigadeUserId))">@row.BrigadeName</span>
                                     <strong>@row.StoppageCount ост. · @row.UnresolvedRemarkCount неустр.</strong>
                                 </div>
                                 <div class="brigade-dual-bars" aria-hidden="true">

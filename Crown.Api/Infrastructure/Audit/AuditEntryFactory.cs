@@ -42,27 +42,43 @@ public sealed class AuditEntryFactory(IHttpContextAccessor httpContextAccessor)
         var auditEntries = new List<AuditLogEntry>();
         var occurredAtUtc = DateTime.UtcNow;
 
-        // (CLR-тип, Added|Deleted) → схлопнуть в одну запись журнала.
+        // (CLR-тип, Added|Deleted|Modified) → схлопнуть в одну запись журнала.
         var collapsed = new HashSet<(Type Clr, EntityState State)>();
-        foreach (var state in new[] { EntityState.Added, EntityState.Deleted })
+        foreach (var state in new[] { EntityState.Added, EntityState.Deleted, EntityState.Modified })
         {
+            // Modified схлопываем только у пользователей: сохранение матрицы прав трогает сразу пачку.
             var groups = tracked
-                .Where(e => e.State == state && e.Entity is not AuditLogEntry and not ApplicationUser)
+                .Where(e => e.State == state && e.Entity is not AuditLogEntry)
+                .Where(e => state == EntityState.Modified
+                    ? e.Entity is ApplicationUser && HasMeaningfulUserChange(e)
+                    : e.Entity is not ApplicationUser)
                 .GroupBy(e => e.Entity.GetType());
 
             foreach (var group in groups)
             {
                 var count = group.Count();
-                if (count < BulkAuditThreshold)
+                // Права: даже 2 изменённых пользователя — одна строка, иначе галочка цеха пишет лавину.
+                var min = state == EntityState.Modified ? 2 : BulkAuditThreshold;
+                if (count < min)
                 {
                     continue;
                 }
 
                 var sample = group.First();
-                var sampleAction = state == EntityState.Added ? AuditActions.Created : AuditActions.Deleted;
+                var sampleAction = state switch
+                {
+                    EntityState.Added => AuditActions.Created,
+                    EntityState.Deleted => AuditActions.Deleted,
+                    _ => AuditActions.Updated
+                };
                 if (!TryMapEntry(sample, sampleAction, out var entityType, out _, out _, out var entityUrl))
                 {
                     continue;
+                }
+
+                if (state == EntityState.Modified && sample.Entity is ApplicationUser)
+                {
+                    entityUrl = "/settings/department-permissions";
                 }
 
                 collapsed.Add((group.Key, state));
@@ -163,6 +179,11 @@ public sealed class AuditEntryFactory(IHttpContextAccessor httpContextAccessor)
             AuditEntityTypes.PersonnelPerson => "сотрудников",
             _ => entityType
         };
+
+        if (action == AuditActions.Updated)
+        {
+            return $"Массовое изменение прав пользователей: {count}";
+        }
 
         return action == AuditActions.Deleted
             ? $"Массовое удаление ({label}): −{count}"

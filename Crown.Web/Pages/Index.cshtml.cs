@@ -29,6 +29,17 @@ public sealed class IndexModel(CrownApiClient api) : PageModel
     [BindProperty(SupportsGet = true)]
     public bool? Ack { get; set; }
 
+    /// <summary>Цех инициатора; фильтр только для тех, кто видит все заявки.</summary>
+    [BindProperty(SupportsGet = true)]
+    public string? Workshop { get; set; }
+
+    public bool CanViewAll =>
+        User.IsInRole(AppRoles.Administrator)
+        || User.IsInRole(AppRoles.Dispatcher)
+        || User.FindFirst(CrownAuthHandler.CanViewAllRequestsClaim)?.Value == "1";
+
+    public List<string> Workshops { get; private set; } = [];
+
     /// <summary>Показать архивные (связано с «Скрывать архивные по умолчанию»).</summary>
     public bool ShowArchived { get; private set; }
 
@@ -106,6 +117,7 @@ public sealed class IndexModel(CrownApiClient api) : PageModel
             ("status", Status?.ToString()),
             ("initiatorUserId", InitiatorUserId?.ToString()),
             ("executorUserId", ExecutorUserId?.ToString()),
+            ("workshop", CanViewAll ? Workshop : null),
             ("ack", Ack.HasValue ? (Ack.Value ? "true" : "false") : null),
             ("showArchived", ShowArchived ? "true" : "false"),
             ("sort", column),
@@ -150,6 +162,12 @@ public sealed class IndexModel(CrownApiClient api) : PageModel
 
     private async Task LoadAssigneesAsync()
     {
+        if (CanViewAll)
+        {
+            var workshops = await api.GetAsync<List<string>>("api/requests/workshops", HttpContext.RequestAborted);
+            Workshops = workshops.Data ?? [];
+        }
+
         var result = await api.GetAsync<List<RequestAssignee>>("api/requests/assignees", HttpContext.RequestAborted);
         if (result.Ok && result.Data is not null)
         {
@@ -176,6 +194,7 @@ public sealed class IndexModel(CrownApiClient api) : PageModel
             ("initiatorUserId", InitiatorUserId?.ToString()),
             ("executorUserId", ExecutorUserId?.ToString()),
             ("acknowledged", Ack.HasValue ? (Ack.Value ? "true" : "false") : null),
+            ("workshop", CanViewAll && !string.IsNullOrWhiteSpace(Workshop) ? Workshop.Trim() : null),
             ("includeArchived", ShowArchived ? "true" : "false"),
             ("skip", skip.ToString()),
             ("take", UiHelpers.PageSize.ToString()));

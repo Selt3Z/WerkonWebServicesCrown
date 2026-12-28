@@ -50,6 +50,7 @@
                             <th>Счёт</th>
                             <th>Результат</th>
                             <th>Текстовые ответы</th>
+                            <th><span class="visually-hidden">Удалить</span></th>
                         </tr>
                     </thead>
                     <tbody>
@@ -60,8 +61,10 @@
                                 <td>@item.FullName</td>
                                 <td>@item.BirthDate.ToString("dd.MM.yyyy")</td>
                                 <td>@item.Position</td>
-                                <td>@item.CorrectCount/@item.QuestionCount</td>
-                                <td class="@(item.Passed ? "text-success" : "text-danger")">@(item.Passed ? "Сдал" : "Не сдал")</td>
+                                <td>@(item.Cancelled ? "—" : $"{item.CorrectCount}/{item.QuestionCount}")</td>
+                                <td class="@(item.Cancelled ? "text-warning" : item.Passed ? "text-success" : "text-danger")">
+                                    @(item.Cancelled ? "Отменён" : item.Passed ? "Сдал" : "Не сдал")
+                                </td>
                                 <td>
                                     @if (item.TextAnswers.Count > 0)
                                     {
@@ -75,11 +78,29 @@
                                         </details>
                                     }
                                 </td>
+                                <td>
+                                    <form method="post" asp-page-handler="Delete" class="pbiot-journal-delete"
+                                          data-name="@item.FullName">
+                                        <input type="hidden" name="id" value="@item.Id" />
+                                        <input type="hidden" name="token" value="@Model.DeleteToken" />
+                                        <button type="submit" class="btn btn-outline-danger btn-sm" title="Удалить запись"
+                                                aria-label="Удалить запись: @item.FullName">×</button>
+                                    </form>
+                                </td>
                             </tr>
                         }
                     </tbody>
                 </table>
             </div>
+            <script>
+                document.querySelectorAll('.pbiot-journal-delete').forEach(function (form) {
+                    form.addEventListener('submit', function (event) {
+                        if (!window.confirm('Удалить запись «' + form.dataset.name + '» из журнала безвозвратно?')) {
+                            event.preventDefault();
+                        }
+                    });
+                });
+            </script>
         }
     }
 </section>

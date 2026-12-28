@@ -298,12 +298,12 @@
                 @if (actions.Contains("reject"))
                 {
                     <button type="submit" name="action" value="reject" class="btn btn-act btn-act-reject"
-                            data-confirm="Отклонить заявку? Нужен комментарий.">Отклонить</button>
+                            data-confirm="Отклонить заявку?">Отклонить</button>
                 }
                 @if (actions.Contains("return"))
                 {
                     <button type="submit" name="action" value="return" class="btn btn-act btn-act-return"
-                            data-confirm="Вернуть заявку инициатору? Нужен комментарий.">Вернуть</button>
+                            data-confirm="Вернуть заявку инициатору?">Вернуть</button>
                 }
                 @if (actions.Contains("reschedule"))
                 {
@@ -331,9 +331,11 @@
 
         @if (Model.CanReassign)
         {
-            <form method="post" asp-page-handler="Reassign" asp-route-id="@item.Id" class="crown-entity-form mt-4">
+            var reassignOpen = Model.ReassignExecutorUserId is not null || !string.IsNullOrWhiteSpace(Model.ReassignCommentInput);
+            <details class="vehicle-reminders-spoiler mt-4" @(reassignOpen ? "open" : null)>
+            <summary class="vehicle-reminders-spoiler-summary">Перенаправить</summary>
+            <form method="post" asp-page-handler="Reassign" asp-route-id="@item.Id" class="crown-entity-form mt-2">
                 <input type="hidden" name="rowVersion" value="@item.RowVersion" />
-                <h3 class="h6 text-uppercase text-muted mb-2">Перенаправить</h3>
                 <div class="transport-form-grid">
                     <div class="mb-2">
                         <label class="form-label" for="reassign-executor">Новый исполнитель <span class="crown-req">*</span></label>
@@ -362,6 +364,7 @@
                     Перенаправить
                 </button>
             </form>
+            </details>
         }
     </div>
 
@@ -446,3 +449,24 @@
         </form>
     </section>
 </div>
+
+@section Scripts {
+<script>
+(() => {
+    const form = document.querySelector('form.crown-entity-form input[name="rowVersion"]')?.closest('form');
+    const comment = document.getElementById('executorComment');
+    if (!form || !comment) return;
+    // Сначала длина комментария, потом confirm: иначе короткий текст проходит диалог и падает уже на сервере.
+    form.addEventListener('click', (e) => {
+        const btn = e.target.closest('button[name="action"]');
+        if (!btn || (btn.value !== 'reject' && btn.value !== 'return')) return;
+        if (comment.value.trim().length >= 10) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        alert(btn.value === 'reject'
+            ? 'Для отклонения напишите развернутый комментарий, иначе инициатор подаст идентичную заявку в виду непонимания причины отклонения.'
+            : 'Для возврата напишите развернутый комментарий описывающий причину.');
+    }, true);
+})();
+</script>
+}

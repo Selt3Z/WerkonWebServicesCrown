@@ -29,7 +29,6 @@ public sealed class PbiotQuizService
 
     // Запас на авто-отправку по таймеру: сеть и округление секунд.
     private static readonly TimeSpan SubmitGrace = TimeSpan.FromSeconds(60);
-    private static readonly TimeSpan EarlySubmitTolerance = TimeSpan.FromSeconds(5);
 
     private static readonly JsonSerializerOptions JsonOptions = PbiotQuestionBank.JsonOptions;
 
@@ -131,14 +130,7 @@ public sealed class PbiotQuizService
         {
             var attempt = Unfinished(attemptId);
             var finished = _clock.GetUtcNow();
-            // Пока время не вышло, нужны все ответы. По таймеру принимаем что есть: пропуск = ошибка.
-            var timeIsUp = finished >= Deadline(attempt) - EarlySubmitTolerance;
-            if (!timeIsUp && (answers is null || bank.Questions.Any(q =>
-                    !answers.TryGetValue(q.Id, out var chosen) || string.IsNullOrWhiteSpace(chosen))))
-            {
-                throw new PbiotQuizException(ApiErrorCodes.PbiotAnswersRequired);
-            }
-
+            // Неполные ответы принимаются всегда (кандидат подтверждает это в окне): пропуск = ошибка.
             // Отправка сильно позже дедлайна (отключили скрипт, ушли и вернулись) — ответы не засчитываем.
             var accepted = IsExpired(attempt) ? null : answers;
             var correct = 0;
@@ -173,6 +165,7 @@ public sealed class PbiotQuizService
             attempt.FinishedAtUtc = finished;
             var result = new PbiotResultResponse
             {
+                Id = Guid.NewGuid(),
                 StartedAtUtc = attempt.StartedAtUtc,
                 FinishedAtUtc = finished,
                 CorrectCount = correct,
@@ -211,14 +204,25 @@ public sealed class PbiotQuizService
         }
     }
 
-    /// <summary>Отмена без результата и записи в журнал. Пароль проктора проверяет контроллер.</summary>
+    /// <summary>Отмена без результата: в журнал пишется, кто и когда начал и отменил.</summary>
     public void Cancel(Guid attemptId)
     {
         lock (_gate)
         {
-            if (_attempts.GetValueOrDefault(attemptId) is { FinishedAtUtc: null })
+            if (_attempts.GetValueOrDefault(attemptId) is { FinishedAtUtc: null } attempt)
             {
                 _attempts.Remove(attemptId);
+                _journal.Append(new PbiotResultResponse
+                {
+                    Id = Guid.NewGuid(),
+                    Cancelled = true,
+                    StartedAtUtc = attempt.StartedAtUtc,
+                    FinishedAtUtc = _clock.GetUtcNow(),
+                    MaxErrors = attempt.MaxErrors,
+                    FullName = attempt.Candidate.FullName,
+                    BirthDate = attempt.Candidate.BirthDate,
+                    Position = attempt.Candidate.Position
+                });
             }
         }
     }

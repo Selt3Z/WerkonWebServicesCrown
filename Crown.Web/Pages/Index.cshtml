@@ -85,6 +85,19 @@
             }
         </select>
     </div>
+    @if (Model.CanViewAll && Model.Workshops.Count > 0)
+    {
+        <div class="filter-field filter-field-inline">
+            <label class="form-label" for="workshop">Цех</label>
+            <select id="workshop" class="form-select" name="workshop">
+                <option value="">Все</option>
+                @foreach (var w in Model.Workshops)
+                {
+                    <option value="@w" selected="@(string.Equals(Model.Workshop, w, StringComparison.OrdinalIgnoreCase))">@w</option>
+                }
+            </select>
+        </div>
+    }
     <div class="filter-field filter-field-inline">
         <label class="form-label" for="ack">Ознак.</label>
         <select id="ack" class="form-select" name="ack">
@@ -145,6 +158,7 @@ document.getElementById('btn-apply-filters')?.addEventListener('click', (e) => {
         ("status", Model.Status?.ToString()),
         ("initiatorUserId", Model.InitiatorUserId?.ToString()),
         ("executorUserId", Model.ExecutorUserId?.ToString()),
+        ("workshop", Model.CanViewAll ? Model.Workshop : null),
         ("ack", Model.Ack.HasValue ? (Model.Ack.Value ? "true" : "false") : null),
         ("showArchived", Model.ShowArchived ? "true" : "false"),
         ("sort", Model.Sort),

@@ -47,15 +47,10 @@
 @if (attemptId is not null)
 {
     <dialog class="pbiot-dialog" id="pbiot-cancel">
-        <form method="post" asp-page="/PbiotRun" asp-page-handler="Cancel" id="pbiot-cancel-form" autocomplete="off">
+        <form method="post" asp-page="/PbiotRun" asp-page-handler="Cancel" id="pbiot-cancel-form">
             <h2 class="section-title">Отмена тестирования</h2>
             <input type="hidden" name="attempt" value="@attemptId" />
-            <div class="mb-2">
-                <label class="form-label" for="pbiot-cancel-password">Пароль проктора</label>
-                @* new-password: чтобы браузер не подставил кандидату сохранённый пароль test. *@
-                <input class="form-control" type="password" id="pbiot-cancel-password" name="Password"
-                       autocomplete="new-password" required />
-            </div>
+            <p class="mb-3">Ответы не сохранятся. Отмена будет записана в журнал.</p>
             <div class="alert alert-danger d-none" id="pbiot-cancel-error" role="alert"></div>
             <div class="d-flex gap-2 justify-content-end">
                 <button type="button" class="btn btn-secondary btn-sm"
@@ -88,5 +83,25 @@
         }());
     </script>
 }
+<script>
+(function () {
+    document.addEventListener('submit', function (e) {
+        var form = e.target;
+        if (!form || !form.querySelectorAll) return;
+        form.querySelectorAll('input, textarea').forEach(function (el) {
+            var type = (el.getAttribute('type') || 'text').toLowerCase();
+            if (type === 'password' || type === 'hidden' || el.readOnly || el.disabled) return;
+            var m = /^\s*(\S)/.exec(el.value);
+            if (!m) return;
+            var ch = m[1];
+            var up = ch.toLocaleUpperCase('ru-RU');
+            if (ch !== up) {
+                var i = m[0].length - 1;
+                el.value = el.value.slice(0, i) + up + el.value.slice(i + 1);
+            }
+        });
+    }, true);
+})();
+</script>
 </body>
 </html>

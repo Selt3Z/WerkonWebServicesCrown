@@ -34,13 +34,8 @@ public sealed class PbiotController(
     }
 
     [HttpPost("cancel")]
-    public async Task<IActionResult> Cancel([FromBody] PbiotCancelRequest request)
+    public IActionResult Cancel([FromBody] PbiotCancelRequest request)
     {
-        if (!await IsProctorPasswordAsync(request.Password))
-        {
-            return BadRequest(ApiErrors.FromCode(ApiErrorCodes.PbiotJournalPasswordInvalid));
-        }
-
         quiz.Cancel(request.AttemptId);
         return NoContent();
     }
@@ -106,6 +101,19 @@ public sealed class PbiotController(
             Items = items,
             ExcelBase64 = Convert.ToBase64String(journal.BuildWorkbook(items))
         };
+    }
+
+    /// <summary>Удаление записи журнала — тоже только по паролю проктора. Повторное удаление не ошибка.</summary>
+    [HttpPost("journal/delete")]
+    public async Task<IActionResult> DeleteJournalEntry([FromBody] PbiotJournalDeleteRequest request)
+    {
+        if (!await IsProctorPasswordAsync(request.Password))
+        {
+            return BadRequest(ApiErrors.FromCode(ApiErrorCodes.PbiotJournalPasswordInvalid));
+        }
+
+        journal.Delete(request.Id);
+        return NoContent();
     }
 
     [HttpGet("result")]

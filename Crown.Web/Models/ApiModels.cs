@@ -1046,6 +1046,7 @@ public sealed class BrigadeRankItem
     public Guid BrigadeUserId { get; set; }
     public string BrigadeName { get; set; } = string.Empty;
     public string MasterName { get; set; } = string.Empty;
+    public string? Workshop { get; set; }
     public int StoppageCount { get; set; }
     public int RemarkCount { get; set; }
     public int UnresolvedRemarkCount { get; set; }
@@ -1536,6 +1537,17 @@ public sealed class ManualBackupResponse
     public string? Message { get; set; }
 }
 
+public sealed class SystemAdminAlerts
+{
+    public bool HasBackupAlert { get; set; }
+    public bool HasBackupFailedAlert { get; set; }
+    public bool HasBackupStaleAlert { get; set; }
+    public bool HasSchemaAlert { get; set; }
+    public bool HasDiskAlert { get; set; }
+    public bool HasDatabaseAlert { get; set; }
+    public bool HasAnyAlert { get; set; }
+}
+
 public sealed class HostPowerResponse
 {
     public bool Started { get; set; }
@@ -1868,6 +1880,45 @@ public sealed class PbiotOptionResponse
 public sealed class PbiotCancelRequest
 {
     public Guid AttemptId { get; set; }
+}
+
+public sealed class ExecutorAccess
+{
+    public List<ExecutorAccessExecutor> Executors { get; set; } = [];
+    public List<ExecutorAccessUser> Users { get; set; } = [];
+}
+
+public sealed class ExecutorAccessExecutor
+{
+    public Guid Id { get; set; }
+    public string DisplayName { get; set; } = string.Empty;
+}
+
+public sealed class ExecutorAccessUser
+{
+    public Guid UserId { get; set; }
+    public string DisplayName { get; set; } = string.Empty;
+    public string Role { get; set; } = string.Empty;
+    public string? BrigadeWorkshop { get; set; }
+    public bool IsActive { get; set; }
+    public bool Restricted { get; set; }
+    public List<Guid> ExecutorIds { get; set; } = [];
+}
+
+public sealed class UpdateExecutorAccessRequest
+{
+    public List<UpdateExecutorAccessRow> Users { get; set; } = [];
+}
+
+public sealed class UpdateExecutorAccessRow
+{
+    public Guid UserId { get; set; }
+    public List<Guid> ExecutorIds { get; set; } = [];
+}
+
+public sealed class PbiotJournalDeleteRequest
+{
+    public Guid Id { get; set; }
     public string? Password { get; set; }
 }
 
@@ -1879,6 +1930,8 @@ public sealed class PbiotSubmitRequest
 
 public sealed class PbiotResultResponse
 {
+    public Guid Id { get; set; }
+    public bool Cancelled { get; set; }
     public DateTimeOffset StartedAtUtc { get; set; }
     public DateTimeOffset FinishedAtUtc { get; set; }
     public int CorrectCount { get; set; }

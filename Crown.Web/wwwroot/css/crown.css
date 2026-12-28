@@ -1348,11 +1348,54 @@ a.brigade-top-detail-link:hover {
     letter-spacing: 0.01em;
 }
 
+/* Имя бригады в рейтинге: своя — зелёным. Цеха — качественная палитра: разный тон, близкая яркость. */
+.brigade-own,
+.brigade-click-badge.brigade-own { color: #1f8a4c; }
+.brigade-click-badge.brigade-own { background: rgba(31, 138, 76, 0.16); }
+.brigade-ws-0, .brigade-click-badge.brigade-ws-0 { color: #0b4f8a; }
+.brigade-click-badge.brigade-ws-0 { background: rgba(11, 79, 138, 0.14); }
+.brigade-ws-1, .brigade-click-badge.brigade-ws-1 { color: #7a3f12; }
+.brigade-click-badge.brigade-ws-1 { background: rgba(122, 63, 18, 0.14); }
+.brigade-ws-2, .brigade-click-badge.brigade-ws-2 { color: #6b2d6a; }
+.brigade-click-badge.brigade-ws-2 { background: rgba(107, 45, 106, 0.14); }
+.brigade-ws-3, .brigade-click-badge.brigade-ws-3 { color: #0f5f5c; }
+.brigade-click-badge.brigade-ws-3 { background: rgba(15, 95, 92, 0.14); }
+.brigade-ws-4, .brigade-click-badge.brigade-ws-4 { color: #3d4a9c; }
+.brigade-click-badge.brigade-ws-4 { background: rgba(61, 74, 156, 0.14); }
+.brigade-ws-5, .brigade-click-badge.brigade-ws-5 { color: #8a3d2f; }
+.brigade-click-badge.brigade-ws-5 { background: rgba(138, 61, 47, 0.14); }
+.brigade-ws-6, .brigade-click-badge.brigade-ws-6 { color: #5c4a1f; }
+.brigade-click-badge.brigade-ws-6 { background: rgba(92, 74, 31, 0.14); }
+.brigade-ws-7, .brigade-click-badge.brigade-ws-7 { color: #245c7a; }
+.brigade-click-badge.brigade-ws-7 { background: rgba(36, 92, 122, 0.14); }
+.executor-access-col {
+    writing-mode: vertical-rl;
+    transform: rotate(180deg);
+    white-space: nowrap;
+    max-height: 11rem;
+    font-weight: 600;
+}
+
+.executor-access-workshop td {
+    background: #f4f6f8;
+    font-weight: 600;
+}
+
 .brigade-click-badge:hover {
     background: rgba(70, 130, 220, 0.28);
     text-decoration: none;
     color: #3a74c0;
 }
+
+.brigade-click-badge.brigade-own:hover { color: #176b3a; background: rgba(31, 138, 76, 0.28); }
+.brigade-click-badge.brigade-ws-0:hover { color: #083a66; background: rgba(11, 79, 138, 0.24); }
+.brigade-click-badge.brigade-ws-1:hover { color: #5c2f0d; background: rgba(122, 63, 18, 0.24); }
+.brigade-click-badge.brigade-ws-2:hover { color: #4e214e; background: rgba(107, 45, 106, 0.24); }
+.brigade-click-badge.brigade-ws-3:hover { color: #0b4745; background: rgba(15, 95, 92, 0.24); }
+.brigade-click-badge.brigade-ws-4:hover { color: #2c3674; background: rgba(61, 74, 156, 0.24); }
+.brigade-click-badge.brigade-ws-5:hover { color: #682e23; background: rgba(138, 61, 47, 0.24); }
+.brigade-click-badge.brigade-ws-6:hover { color: #433616; background: rgba(92, 74, 31, 0.24); }
+.brigade-click-badge.brigade-ws-7:hover { color: #1a445a; background: rgba(36, 92, 122, 0.24); }
 
 .brigade-click-badge-open {
     background: rgba(220, 150, 40, 0.16);
@@ -1599,7 +1642,7 @@ a.brigade-top-detail-link:hover {
     object-fit: contain;
 }
 
-/* Красная лампочка у «Заявки» и «Обращения» в боковом меню. */
+/* Красная лампочка у «Заявки», «Обращения» и «Состояние системы» в боковом меню. */
 /* overflow из .nav-menu-text обрезал свечение справа. */
 .nav-menu-text:has(> .nav-lamp) {
     overflow: visible;

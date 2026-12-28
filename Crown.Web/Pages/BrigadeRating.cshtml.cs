@@ -9,6 +9,21 @@ namespace Crown.Web.Pages;
 [Authorize]
 public sealed class BrigadeRatingModel(CrownApiClient api, AppTime time) : PageModel
 {
+    /// <summary>Своя бригада — зелёным; остальные — спокойный цвет по цеху.</summary>
+    public string BrigadeColor(Guid id, Guid myId, string? workshop, List<string> workshopOrder)
+    {
+        if (id != Guid.Empty && id == myId)
+        {
+            return " brigade-own";
+        }
+
+        var i = workshopOrder.FindIndex(w => string.Equals(w, (workshop ?? string.Empty).Trim(), StringComparison.OrdinalIgnoreCase));
+        return i < 0 ? string.Empty : " brigade-ws-" + (i % 8);
+    }
+
+    public static string? BrigadeTitle(string? workshop) =>
+        string.IsNullOrWhiteSpace(workshop) ? null : "Цех " + workshop.Trim();
+
     private bool CanAccess =>
         User.IsInRole(AppRoles.Administrator)
         || User.IsInRole(AppRoles.Dispatcher)

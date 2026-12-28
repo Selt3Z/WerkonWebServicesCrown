@@ -44,6 +44,7 @@ public sealed class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRo
     public DbSet<BrigadeInspectionRemark> BrigadeInspectionRemarks => Set<BrigadeInspectionRemark>();
     public DbSet<SupervisorVisit> SupervisorVisits => Set<SupervisorVisit>();
     public DbSet<SupervisorViolation> SupervisorViolations => Set<SupervisorViolation>();
+    public DbSet<UserExecutorAccess> UserExecutorAccess => Set<UserExecutorAccess>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -642,6 +643,18 @@ public sealed class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRo
                 .WithMany()
                 .HasForeignKey(x => x.ActItemId)
                 .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        // Доступ к исполнителям: без записей у пользователя — доступны все.
+        modelBuilder.Entity<UserExecutorAccess>(entity =>
+        {
+            entity.HasKey(x => new { x.UserId, x.ExecutorUserId });
+            entity.HasIndex(x => x.ExecutorUserId);
+            entity.HasOne<ApplicationUser>()
+                .WithMany()
+                .HasForeignKey(x => x.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+            // ExecutorUserId = Guid.Empty — заглушка «ни одного исполнителя». FK на пользователя её не пускает.
         });
     }
 }

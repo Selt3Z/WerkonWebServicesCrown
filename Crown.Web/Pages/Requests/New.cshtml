@@ -275,8 +275,29 @@
   executor.addEventListener('change', loadServices);
   loadServices();
 
-  // Админ: исполнитель ≠ выбранный инициатор (прячем option).
+  // Админ: список исполнителей зависит от инициатора (доступ к исполнителям) и не содержит его самого.
   var initiator = document.getElementById('initiator-user');
+  var reloadSeq = 0;
+  async function reloadExecutors(iid) {
+    var seq = ++reloadSeq;
+    var keep = executor.value;
+    var url = '?handler=Assignees' + (iid ? '&initiatorUserId=' + encodeURIComponent(iid) : '');
+    var res = await fetch(url, { credentials: 'same-origin' });
+    if (!res.ok || seq !== reloadSeq) return;
+    var items = await res.json();
+    executor.innerHTML = '<option value="">\u2014 выберите \u2014</option>';
+    items.forEach(function (u) {
+      if (u.id === iid) return;
+      var o = document.createElement('option');
+      o.value = u.id;
+      o.textContent = u.displayName + ' (' + u.userName + ')';
+      executor.appendChild(o);
+    });
+    if (keep && Array.prototype.some.call(executor.options, function (o) { return o.value === keep; })) {
+      executor.value = keep;
+    }
+    loadServices();
+  }
   if (initiator && executor) {
     function syncExecutorVsInitiator() {
       var iid = initiator.value;
@@ -291,8 +312,12 @@
         loadServices();
       }
     }
-    initiator.addEventListener('change', syncExecutorVsInitiator);
-    syncExecutorVsInitiator();
+    initiator.addEventListener('change', function () { reloadExecutors(initiator.value); });
+    if (initiator.value) {
+      reloadExecutors(initiator.value);
+    } else {
+      syncExecutorVsInitiator();
+    }
   }
 
   service.addEventListener('change', function () {

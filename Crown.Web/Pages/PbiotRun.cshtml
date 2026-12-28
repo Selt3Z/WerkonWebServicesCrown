@@ -33,7 +33,7 @@
                     @if (question.IsText)
                     {
                         <textarea class="form-control pbiot-answer" name="Answers[@question.Id]" rows="5" maxlength="2000"
-                                  aria-label="Ваш ответ" required>@Model.Answers.GetValueOrDefault(question.Id)</textarea>
+                                  aria-label="Ваш ответ">@Model.Answers.GetValueOrDefault(question.Id)</textarea>
                     }
                     @foreach (var option in question.Options)
                     {
@@ -45,8 +45,7 @@
                                    id="@inputId"
                                    name="Answers[@question.Id]"
                                    value="@option.Id"
-                                   @(selected ? "checked" : null)
-                                   required="@(!question.IsMultiple)" />
+                                   @(selected ? "checked" : null) />
                             <span>@option.Text</span>
                         </label>
                     }
@@ -58,6 +57,17 @@
             </div>
         </form>
 
+        <dialog class="pbiot-dialog" id="pbiot-finish">
+            <form method="dialog">
+                <h2 class="section-title">Завершить тестирование?</h2>
+                <p class="mb-3" id="pbiot-finish-text"></p>
+                <div class="d-flex gap-2 justify-content-end">
+                    <button type="submit" class="btn btn-secondary btn-sm" value="back" autofocus>Вернуться</button>
+                    <button type="button" class="btn btn-primary btn-sm" id="pbiot-finish-ok">Завершить</button>
+                </div>
+            </form>
+        </dialog>
+
         <script>
             (function () {
                 var timer = document.getElementById('pbiot-timer');
@@ -68,16 +78,28 @@
                 var sent = false;
                 var interval = 0;
 
-                // У группы чекбоксов нет своего required: пока ничего не отмечено, ошибка висит на первом.
-                var groups = form.querySelectorAll('.pbiot-question-multi');
-                function validateGroups() {
-                    groups.forEach(function (group) {
-                        var any = group.querySelector('input:checked') !== null;
-                        group.querySelector('input').setCustomValidity(any ? '' : 'Отметьте хотя бы один вариант.');
-                    });
+                // Перед отправкой спрашиваем подтверждение и показываем, сколько вопросов без ответа.
+                var dialog = document.getElementById('pbiot-finish');
+                var questions = form.querySelectorAll('.pbiot-question');
+                function countUnanswered() {
+                    return Array.prototype.filter.call(questions, function (question) {
+                        var text = question.querySelector('textarea');
+                        return text ? text.value.trim() === '' : question.querySelector('input:checked') === null;
+                    }).length;
                 }
-                form.addEventListener('change', validateGroups);
-                validateGroups();
+                form.addEventListener('submit', function (event) {
+                    event.preventDefault();
+                    var missed = countUnanswered();
+                    document.getElementById('pbiot-finish-text').textContent = missed === 0
+                        ? 'Даны ответы на все вопросы (' + questions.length + ').'
+                        : 'Без ответа: ' + missed + ' из ' + questions.length + '. Они будут засчитаны как ошибки.';
+                    dialog.showModal();
+                });
+                document.getElementById('pbiot-finish-ok').addEventListener('click', function () {
+                    this.disabled = true;
+                    sent = true;
+                    form.submit();
+                });
 
                 function pad(n) {
                     return (n < 10 ? '0' : '') + n;
@@ -90,7 +112,7 @@
                     if (left === 0 && !sent) {
                         sent = true;
                         window.clearInterval(interval);
-                        // submit() обходит required — уходят только отмеченные ответы.
+                        // submit() не вызывает событие submit — по таймеру отправляем без подтверждения.
                         form.submit();
                     }
                 }

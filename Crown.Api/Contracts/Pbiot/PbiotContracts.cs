@@ -91,6 +91,11 @@ public sealed class PbiotOptionResponse
 public sealed class PbiotCancelRequest
 {
     public Guid AttemptId { get; set; }
+}
+
+public sealed class PbiotJournalDeleteRequest
+{
+    public Guid Id { get; set; }
 
     /// <summary>Пароль проктора (учётки test).</summary>
     public string? Password { get; set; }
@@ -106,6 +111,11 @@ public sealed class PbiotSubmitRequest
 
 public sealed class PbiotResultResponse
 {
+    /// <summary>Id записи журнала.</summary>
+    public Guid Id { get; set; }
+
+    /// <summary>Тест отменён, не завершён: счёта и результата нет.</summary>
+    public bool Cancelled { get; set; }
     public DateTimeOffset StartedAtUtc { get; set; }
 
     public DateTimeOffset FinishedAtUtc { get; set; }

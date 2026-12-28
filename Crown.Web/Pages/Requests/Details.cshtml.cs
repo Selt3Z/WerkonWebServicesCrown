@@ -208,18 +208,21 @@ public sealed class DetailsModel(CrownApiClient api, AppTime time) : PageModel
             return Page();
         }
 
-        if (action is "reject" or "return" or "reschedule")
+        if (action is "reject" or "return")
         {
-            if (string.IsNullOrWhiteSpace(executorComment))
+            // Пустой и короткий комментарий — одна и та же подсказка: инициатору нужна причина.
+            if ((executorComment ?? string.Empty).Trim().Length < 10)
             {
-                Error = action switch
-                {
-                    "reject" => "Чтобы отклонить заявку, нужен комментарий.",
-                    "return" => "Чтобы вернуть заявку, нужен комментарий.",
-                    _ => "Для переноса срока нужен комментарий исполнителя."
-                };
+                Error = action == "reject"
+                    ? "Для отклонения напишите развернутый комментарий, иначе инициатор подаст идентичную заявку в виду непонимания причины отклонения."
+                    : "Для возврата напишите развернутый комментарий описывающий причину.";
                 return Page();
             }
+        }
+        else if (action == "reschedule" && string.IsNullOrWhiteSpace(executorComment))
+        {
+            Error = "Для переноса срока нужен комментарий исполнителя.";
+            return Page();
         }
 
         if (action == "resubmit" && string.IsNullOrWhiteSpace(body))

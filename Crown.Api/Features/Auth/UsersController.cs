@@ -222,6 +222,10 @@ public sealed class UsersController : ControllerBase
         }
 
         await _userManager.AddToRoleAsync(user, role);
+        if (IsBrigadeRole(role))
+        {
+            await CopyWorkshopAccessAsync(user, cancellationToken);
+        }
 
         return CreatedAtAction(nameof(GetById), new { id = user.Id }, await MapListItemAsync(user));
     }
@@ -308,6 +312,8 @@ public sealed class UsersController : ControllerBase
             return BadRequest(ApiErrors.FromCode(ApiErrorCodes.CannotDeactivateOwnAccount));
         }
 
+        var wasBrigadeRole = IsBrigadeRole(currentRole);
+        var oldWorkshop = user.BrigadeWorkshop;
         user.DisplayName = request.DisplayName.Trim();
         // При уходе с Brigade номер/цех очищаются; при входе берутся из запроса.
         user.BrigadeNumber = IsBrigadeRole(newRole) ? NormalizeBrigadeField(request.BrigadeNumber) : null;
@@ -375,7 +381,82 @@ public sealed class UsersController : ControllerBase
             await _userManager.UpdateSecurityStampAsync(user);
         }
 
+        // Стал бригадой или перешёл в другой цех — права как у нового цеха.
+        if (IsBrigadeRole(newRole)
+            && (!wasBrigadeRole || !string.Equals(oldWorkshop, user.BrigadeWorkshop, StringComparison.OrdinalIgnoreCase)))
+        {
+            await CopyWorkshopAccessAsync(user, cancellationToken);
+        }
+
         return Ok(await MapListItemAsync(user));
+    }
+
+    /// <summary>
+    /// Права цеха хранятся у самих бригад. Новая (или переведённая) бригада получает флаг,
+    /// только если он есть у всех остальных бригад цеха; каталог документации — если доступ
+    /// к нему есть у каждой бригады цеха.
+    /// </summary>
+    private async Task CopyWorkshopAccessAsync(ApplicationUser user, CancellationToken cancellationToken)
+    {
+        var workshop = user.BrigadeWorkshop?.Trim();
+        if (string.IsNullOrEmpty(workshop))
+        {
+            return;
+        }
+
+        var brigadeIds = (await _userManager.GetUsersInRoleAsync(AppRoles.Brigade)).Select(x => x.Id).ToHashSet();
+        // Цех сравниваем без учёта регистра и пробелов — в памяти, бригад немного.
+        var withWorkshop = await _userManager.Users.AsNoTracking()
+            .Where(x => x.Id != user.Id && x.BrigadeWorkshop != null)
+            .ToListAsync(cancellationToken);
+        var peers = withWorkshop
+            .Where(x => brigadeIds.Contains(x.Id)
+                        && string.Equals(x.BrigadeWorkshop!.Trim(), workshop, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+
+        if (peers.Count == 0)
+        {
+            return;
+        }
+
+        user.CanBeExecutor = peers.All(x => x.CanBeExecutor);
+        user.CanCreateTransportRequests = peers.All(x => x.CanCreateTransportRequests);
+        user.CanManageEquipment = peers.All(x => x.CanManageEquipment);
+        user.CanViewTransport = peers.All(x => x.CanViewTransport);
+        user.CanViewSpecialVehicles = peers.All(x => x.CanViewSpecialVehicles);
+        user.CanViewWarehouse = peers.All(x => x.CanViewWarehouse);
+        user.CanViewSummary = peers.All(x => x.CanViewSummary);
+        user.CanViewAllRequests = peers.All(x => x.CanViewAllRequests);
+        user.CanManageAllPersonnel = peers.All(x => x.CanManageAllPersonnel);
+        user.CanViewBrigadeRating = peers.All(x => x.CanViewBrigadeRating);
+        user.CanOperateBrigadeRating = peers.All(x => x.CanOperateBrigadeRating);
+        user.DocumentationEnabled = peers.All(x => x.DocumentationEnabled);
+        await _userManager.UpdateAsync(user);
+
+        var peerIds = peers.Select(x => x.Id).ToList();
+        var peerMembers = await _db.DocumentationLibraryMembers.AsNoTracking()
+            .Where(x => peerIds.Contains(x.UserId))
+            .ToListAsync(cancellationToken);
+        var own = await _db.DocumentationLibraryMembers
+            .Where(x => x.UserId == user.Id)
+            .Select(x => x.LibraryId)
+            .ToListAsync(cancellationToken);
+        foreach (var group in peerMembers.GroupBy(x => x.LibraryId))
+        {
+            if (group.Select(x => x.UserId).Distinct().Count() == peerIds.Count && !own.Contains(group.Key))
+            {
+                _db.DocumentationLibraryMembers.Add(new Crown.Domain.Entities.DocumentationLibraryMember
+                {
+                    Id = Guid.NewGuid(),
+                    LibraryId = group.Key,
+                    UserId = user.Id,
+                    CanWrite = group.All(x => x.CanWrite),
+                    CreatedAt = DateTimeOffset.UtcNow
+                });
+            }
+        }
+
+        await _db.SaveChangesAsync(cancellationToken);
     }
 
     [HttpDelete("{id:guid}")]

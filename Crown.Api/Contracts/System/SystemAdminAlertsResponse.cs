@@ -14,13 +14,17 @@ public sealed class SystemAdminAlertsResponse
     /// <summary>Есть неприменённые EF-миграции.</summary>
     public bool HasSchemaAlert { get; set; }
 
-    /// <summary>Диск(и) ≥90% — зарезервировано (дорого считать на каждый page load).</summary>
+    /// <summary>Диск(и) ≥90% — как красный процент на /system.</summary>
     public bool HasDiskAlert { get; set; }
+
+    /// <summary>База недоступна — на /system это «Недоступна».</summary>
+    public bool HasDatabaseAlert { get; set; }
 
     public bool HasAnyAlert =>
         HasBackupAlert
         || HasBackupFailedAlert
         || HasBackupStaleAlert
         || HasSchemaAlert
-        || HasDiskAlert;
+        || HasDiskAlert
+        || HasDatabaseAlert;
 }

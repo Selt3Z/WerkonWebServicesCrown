@@ -68,7 +68,7 @@ public sealed class SystemDiagnosticsService
             BackupOkToday = backup.BackupOkToday,
             BackupLastStatus = backup.LastStatus,
             BackupLastRunUtc = backup.LastRunUtc,
-            Disks = await ReadDisksAsync(cancellationToken),
+            Disks = await GetDisksAsync(cancellationToken),
             Containers = await ReadComposePsAsync(cancellationToken)
         };
     }
@@ -267,6 +267,9 @@ public sealed class SystemDiagnosticsService
 
         return sb.ToString();
     }
+
+    public Task<List<DiskVolumeResponse>> GetDisksAsync(CancellationToken cancellationToken) =>
+        ReadDisksAsync(cancellationToken);
 
     private async Task<List<DiskVolumeResponse>> ReadDisksAsync(CancellationToken cancellationToken)
     {

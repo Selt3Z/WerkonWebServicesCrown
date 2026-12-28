@@ -1471,6 +1471,7 @@ public sealed class BrigadeRatingController(
             .Union(claimsByBrigade.Keys)
             .Union(svByBrigade.Keys)
             .ToList();
+        var brigadeWorkshops = await LoadBrigadeWorkshopsAsync(allBrigadeIds, cancellationToken);
 
         // Мастер в рейтинге — из персонала бригады (сводка СВ и пустые проверки не несут ФИО).
         var personnelByBrigade = await LoadBrigadePersonnelAsync(allBrigadeIds, cancellationToken);
@@ -1516,6 +1517,7 @@ public sealed class BrigadeRatingController(
                     BrigadeUserId = id,
                     BrigadeName = ResolveBrigadeDisplayName(id, snapshotName, liveNames),
                     MasterName = master,
+                    Workshop = brigadeWorkshops.GetValueOrDefault(id),
                     StoppageCount = stoppages,
                     RemarkCount = stopRemarks.Count,
                     UnresolvedRemarkCount = openStop,
@@ -2404,6 +2406,21 @@ public sealed class BrigadeRatingController(
     }
 
     /// <summary>Актуальные «Имя №N» по BrigadeUserId (снимок в БД мог быть без номера).</summary>
+    private async Task<Dictionary<Guid, string?>> LoadBrigadeWorkshopsAsync(
+        IEnumerable<Guid> brigadeUserIds,
+        CancellationToken cancellationToken)
+    {
+        var ids = brigadeUserIds.Distinct().ToList();
+        if (ids.Count == 0)
+        {
+            return new Dictionary<Guid, string?>();
+        }
+
+        return await db.Users.AsNoTracking()
+            .Where(u => ids.Contains(u.Id))
+            .ToDictionaryAsync(u => u.Id, u => u.BrigadeWorkshop, cancellationToken);
+    }
+
     private async Task<Dictionary<Guid, string>> LoadBrigadeDisplayNamesAsync(
         IEnumerable<Guid> brigadeUserIds,
         CancellationToken cancellationToken)

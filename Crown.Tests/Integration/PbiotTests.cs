@@ -142,25 +142,44 @@ public sealed class PbiotApiTests : IClassFixture<CrownApiFactory>
     }
 
     [Fact]
-    public async Task Cancel_RequiresProctorPassword()
+    public async Task Cancel_IsJournaled_AndEntryIsDeletedOnlyWithPassword()
     {
-        using var client = CreateCookieClient();
+        using var factory = new CrownApiFactory();
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = true });
         await LoginAsync(client, CrownApiFactory.PbiotUserName, CrownApiFactory.PbiotPassword);
         var quiz = await StartQuizAsync(client);
 
-        var denied = await client.PostAsJsonAsync(
-            "/api/pbiot/cancel",
-            new PbiotCancelRequest { AttemptId = quiz.AttemptId, Password = "wrong" });
-        Assert.Equal(HttpStatusCode.BadRequest, denied.StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync($"/api/pbiot/quiz?attemptId={quiz.AttemptId}")).StatusCode);
-
         var cancelled = await client.PostAsJsonAsync(
             "/api/pbiot/cancel",
-            new PbiotCancelRequest { AttemptId = quiz.AttemptId, Password = CrownApiFactory.PbiotPassword });
+            new PbiotCancelRequest { AttemptId = quiz.AttemptId });
         Assert.Equal(HttpStatusCode.NoContent, cancelled.StatusCode);
         Assert.Equal(
             HttpStatusCode.BadRequest,
             (await client.GetAsync($"/api/pbiot/quiz?attemptId={quiz.AttemptId}")).StatusCode);
+
+        var entry = Assert.Single(await ReadJournalAsync(client));
+        Assert.True(entry.Cancelled);
+        Assert.Equal("Иванов Иван", entry.FullName);
+
+        var denied = await client.PostAsJsonAsync(
+            "/api/pbiot/journal/delete",
+            new PbiotJournalDeleteRequest { Id = entry.Id, Password = "wrong" });
+        Assert.Equal(HttpStatusCode.BadRequest, denied.StatusCode);
+        Assert.Single(await ReadJournalAsync(client));
+
+        var deleted = await client.PostAsJsonAsync(
+            "/api/pbiot/journal/delete",
+            new PbiotJournalDeleteRequest { Id = entry.Id, Password = CrownApiFactory.PbiotPassword });
+        Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+        Assert.Empty(await ReadJournalAsync(client));
+    }
+
+    private static async Task<List<PbiotResultResponse>> ReadJournalAsync(HttpClient client)
+    {
+        var response = await client.PostAsJsonAsync(
+            "/api/pbiot/journal",
+            new PbiotJournalRequest { Password = CrownApiFactory.PbiotPassword });
+        return (await response.Content.ReadFromJsonAsync<PbiotJournalResponse>())!.Items;
     }
 
     [Fact]

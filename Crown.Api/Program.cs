@@ -37,7 +37,7 @@ builder.Services.Configure<FormOptions>(options =>
 
 PdfFontRegistry.EnsureInitialized();
 
-builder.Services.AddControllers()
+builder.Services.AddControllers(o => o.Filters.Add<Crown.Infrastructure.Api.CapitalizeTextFilter>())
     .AddJsonOptions(o =>
     {
         // Web шлёт enum строкой (JsonStringEnumConverter) — без этого Create падает: «The request field is required».

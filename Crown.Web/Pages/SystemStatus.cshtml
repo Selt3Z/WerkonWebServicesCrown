@@ -54,13 +54,13 @@ else
             </div>
             <div class="entity-meta-item">
                 <dt>База данных</dt>
-                <dd>@(s.DatabaseHealthy ? "OK" : "Недоступна")</dd>
+                <dd class="@(s.DatabaseHealthy ? null : "crown-shortage")">@(s.DatabaseHealthy ? "OK" : "Недоступна")</dd>
             </div>
             @if (s.DatabaseHealthy)
             {
                 <div class="entity-meta-item">
                     <dt>Схема</dt>
-                    <dd>
+                    <dd class="@(s.DatabaseSchemaUpToDate ? null : "crown-shortage")">
                         @(s.DatabaseSchemaUpToDate
                             ? "Актуальна"
                             : $"Не применено миграций: {s.PendingMigrationCount}")
@@ -95,11 +95,11 @@ else
         <dl class="entity-meta">
             <div class="entity-meta-item">
                 <dt>База данных</dt>
-                <dd>@(s.Health.DatabaseHealthy ? "OK" : "Недоступна")</dd>
+                <dd class="@(s.Health.DatabaseHealthy ? null : "crown-shortage")">@(s.Health.DatabaseHealthy ? "OK" : "Недоступна")</dd>
             </div>
             <div class="entity-meta-item">
                 <dt>Схема</dt>
-                <dd>
+                <dd class="@(s.Health.DatabaseSchemaUpToDate ? null : "crown-shortage")">
                     @(s.Health.DatabaseSchemaUpToDate
                         ? "Актуальна"
                         : $"Не применено миграций: {s.Health.PendingMigrationCount}")
@@ -114,7 +114,7 @@ else
             }
             <div class="entity-meta-item">
                 <dt>Бэкап</dt>
-                <dd>@(s.Health.BackupOkToday ? "OK сегодня" : "Нет за сегодня") · @(s.Health.BackupLastStatus ?? "—")</dd>
+                <dd class="@(s.Health.BackupOkToday ? null : "crown-shortage")">@(s.Health.BackupOkToday ? "OK сегодня" : "Нет за сегодня") · @(s.Health.BackupLastStatus ?? "—")</dd>
             </div>
         </dl>
 

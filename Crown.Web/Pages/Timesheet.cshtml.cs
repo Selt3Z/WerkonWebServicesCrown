@@ -37,6 +37,9 @@ public sealed class TimesheetModel(CrownApiClient api) : PageModel
 
     public async Task<IActionResult> OnGetAsync()
     {
+        // Демо закончено — страница закрыта для всех, код оставлен.
+        return Redirect("/");
+#pragma warning disable CS0162
         var today = DateTime.Today;
         if (Year is < 2000 or > 2100)
         {
@@ -95,5 +98,6 @@ public sealed class TimesheetModel(CrownApiClient api) : PageModel
             .ToList();
 
         return Page();
+#pragma warning restore CS0162
     }
 }

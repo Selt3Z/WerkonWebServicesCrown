@@ -697,71 +697,6 @@ namespace Crown.Api.Infrastructure.Persistence.Migrations
                     b.ToTable("EquipmentMovements");
                 });
 
-            modelBuilder.Entity("Crown.Domain.Entities.ParkingLot", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
-
-                    b.Property<string>("Address")
-                        .HasMaxLength(400)
-                        .HasColumnType("character varying(400)");
-
-                    b.Property<DateTime>("CreatedAtUtc")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<bool>("IsActive")
-                        .HasColumnType("boolean");
-
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("IsActive");
-
-                    b.HasIndex("Name");
-
-                    b.ToTable("ParkingLots");
-                });
-
-            modelBuilder.Entity("Crown.Domain.Entities.PersonnelPerson", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
-
-                    b.Property<DateTime>("CreatedAtUtc")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("FullName")
-                        .IsRequired()
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
-
-                    b.Property<bool>("IsActive")
-                        .HasColumnType("boolean");
-
-                    b.Property<Guid>("OwnerUserId")
-                        .HasColumnType("uuid");
-
-                    b.Property<string>("Position")
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("FullName");
-
-                    b.HasIndex("IsActive");
-
-                    b.HasIndex("OwnerUserId");
-
-                    b.ToTable("PersonnelPeople");
-                });
-
             modelBuilder.Entity("Crown.Domain.Entities.FeedbackAttachment", b =>
                 {
                     b.Property<Guid>("Id")
@@ -917,6 +852,71 @@ namespace Crown.Api.Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.ToTable("FeedbackViewers");
+                });
+
+            modelBuilder.Entity("Crown.Domain.Entities.ParkingLot", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Address")
+                        .HasMaxLength(400)
+                        .HasColumnType("character varying(400)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("IsActive");
+
+                    b.HasIndex("Name");
+
+                    b.ToTable("ParkingLots");
+                });
+
+            modelBuilder.Entity("Crown.Domain.Entities.PersonnelPerson", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("FullName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid>("OwnerUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Position")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FullName");
+
+                    b.HasIndex("IsActive");
+
+                    b.HasIndex("OwnerUserId");
+
+                    b.ToTable("PersonnelPeople");
                 });
 
             modelBuilder.Entity("Crown.Domain.Entities.RequestAttachment", b =>
@@ -1266,6 +1266,62 @@ namespace Crown.Api.Infrastructure.Persistence.Migrations
                     b.ToTable("StoppageWorkItems");
                 });
 
+            modelBuilder.Entity("Crown.Domain.Entities.SupervisorViolation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("ActItemId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)");
+
+                    b.Property<string>("FixProposal")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<bool>("IsManual")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("MeasuresTaken")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<decimal>("PenaltyHours")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("StopHours")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)");
+
+                    b.Property<string>("ViolationTypeText")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<Guid>("VisitId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ActItemId");
+
+                    b.HasIndex("VisitId");
+
+                    b.ToTable("SupervisorViolations");
+                });
+
             modelBuilder.Entity("Crown.Domain.Entities.SupervisorVisit", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1347,60 +1403,19 @@ namespace Crown.Api.Infrastructure.Persistence.Migrations
                     b.ToTable("SupervisorVisits");
                 });
 
-            modelBuilder.Entity("Crown.Domain.Entities.SupervisorViolation", b =>
+            modelBuilder.Entity("Crown.Domain.Entities.UserExecutorAccess", b =>
                 {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
+                    b.Property<Guid>("UserId")
                         .HasColumnType("uuid");
 
-                    b.Property<Guid?>("ActItemId")
+                    b.Property<Guid>("ExecutorUserId")
                         .HasColumnType("uuid");
 
-                    b.Property<string>("Description")
-                        .HasMaxLength(4000)
-                        .HasColumnType("character varying(4000)");
+                    b.HasKey("UserId", "ExecutorUserId");
 
-                    b.Property<string>("FixProposal")
-                        .HasMaxLength(2000)
-                        .HasColumnType("character varying(2000)");
+                    b.HasIndex("ExecutorUserId");
 
-                    b.Property<bool>("IsManual")
-                        .HasColumnType("boolean");
-
-                    b.Property<string>("MeasuresTaken")
-                        .HasMaxLength(500)
-                        .HasColumnType("character varying(500)");
-
-                    b.Property<string>("Note")
-                        .HasMaxLength(2000)
-                        .HasColumnType("character varying(2000)");
-
-                    b.Property<decimal>("PenaltyHours")
-                        .HasPrecision(10, 2)
-                        .HasColumnType("numeric(10,2)");
-
-                    b.Property<int>("SortOrder")
-                        .HasColumnType("integer");
-
-                    b.Property<decimal>("StopHours")
-                        .HasPrecision(10, 2)
-                        .HasColumnType("numeric(10,2)");
-
-                    b.Property<Guid>("VisitId")
-                        .HasColumnType("uuid");
-
-                    b.Property<string>("ViolationTypeText")
-                        .IsRequired()
-                        .HasMaxLength(2000)
-                        .HasColumnType("character varying(2000)");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("ActItemId");
-
-                    b.HasIndex("VisitId");
-
-                    b.ToTable("SupervisorViolations");
+                    b.ToTable("UserExecutorAccess");
                 });
 
             modelBuilder.Entity("Crown.Domain.Entities.Vehicle", b =>
@@ -2187,15 +2202,6 @@ namespace Crown.Api.Infrastructure.Persistence.Migrations
                     b.Navigation("EquipmentAsset");
                 });
 
-            modelBuilder.Entity("Crown.Domain.Entities.PersonnelPerson", b =>
-                {
-                    b.HasOne("Crown.Infrastructure.Identity.ApplicationUser", null)
-                        .WithMany()
-                        .HasForeignKey("OwnerUserId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-                });
-
             modelBuilder.Entity("Crown.Domain.Entities.FeedbackAttachment", b =>
                 {
                     b.HasOne("Crown.Domain.Entities.FeedbackReport", "FeedbackReport")
@@ -2227,6 +2233,15 @@ namespace Crown.Api.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("FeedbackReport");
+                });
+
+            modelBuilder.Entity("Crown.Domain.Entities.PersonnelPerson", b =>
+                {
+                    b.HasOne("Crown.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerUserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Crown.Domain.Entities.RequestAttachment", b =>
@@ -2279,15 +2294,6 @@ namespace Crown.Api.Infrastructure.Persistence.Migrations
                     b.Navigation("Stoppage");
                 });
 
-            modelBuilder.Entity("Crown.Domain.Entities.SupervisorVisit", b =>
-                {
-                    b.HasOne("Crown.Infrastructure.Identity.ApplicationUser", null)
-                        .WithMany()
-                        .HasForeignKey("BrigadeUserId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-                });
-
             modelBuilder.Entity("Crown.Domain.Entities.SupervisorViolation", b =>
                 {
                     b.HasOne("Crown.Domain.Entities.StoppageActItem", null)
@@ -2302,6 +2308,24 @@ namespace Crown.Api.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("Visit");
+                });
+
+            modelBuilder.Entity("Crown.Domain.Entities.SupervisorVisit", b =>
+                {
+                    b.HasOne("Crown.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("BrigadeUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Crown.Domain.Entities.UserExecutorAccess", b =>
+                {
+                    b.HasOne("Crown.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Crown.Domain.Entities.Vehicle", b =>
@@ -2438,11 +2462,6 @@ namespace Crown.Api.Infrastructure.Persistence.Migrations
                     b.Navigation("Remarks");
                 });
 
-            modelBuilder.Entity("Crown.Domain.Entities.SupervisorVisit", b =>
-                {
-                    b.Navigation("Violations");
-                });
-
             modelBuilder.Entity("Crown.Domain.Entities.DocumentationFolder", b =>
                 {
                     b.Navigation("Children");
@@ -2472,6 +2491,11 @@ namespace Crown.Api.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("Crown.Domain.Entities.ServiceRequest", b =>
                 {
                     b.Navigation("Attachments");
+                });
+
+            modelBuilder.Entity("Crown.Domain.Entities.SupervisorVisit", b =>
+                {
+                    b.Navigation("Violations");
                 });
 
             modelBuilder.Entity("Crown.Domain.Entities.WarehousePart", b =>
