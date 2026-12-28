@@ -312,6 +312,11 @@ public sealed class BrigadeRatingController(
             .GroupBy(r => r.ActItemId!.Value)
             .Select(g => new { Id = g.Key, Cnt = g.Count() })
             .ToListAsync(cancellationToken);
+        var svCounts = await db.SupervisorViolations.AsNoTracking()
+            .Where(r => r.ActItemId != null && pageIds.Contains(r.ActItemId.Value))
+            .GroupBy(r => r.ActItemId!.Value)
+            .Select(g => new { Id = g.Key, Cnt = g.Count() })
+            .ToListAsync(cancellationToken);
 
         var usage = new Dictionary<Guid, int>(pageIds.Count);
         foreach (var row in stopCounts)
@@ -320,6 +325,11 @@ public sealed class BrigadeRatingController(
         }
 
         foreach (var row in inspCounts)
+        {
+            usage[row.Id] = usage.TryGetValue(row.Id, out var prev) ? prev + row.Cnt : row.Cnt;
+        }
+
+        foreach (var row in svCounts)
         {
             usage[row.Id] = usage.TryGetValue(row.Id, out var prev) ? prev + row.Cnt : row.Cnt;
         }
@@ -386,7 +396,22 @@ public sealed class BrigadeRatingController(
             .ToListAsync(cancellationToken);
         var nameById = brigadeNames.ToDictionary(x => x.Id, x => string.IsNullOrWhiteSpace(x.DisplayName) ? x.UserName ?? "" : x.DisplayName);
 
-        var rows = new List<StoppageActItemUsageResponse>(stoppages.Count + inspections.Count);
+        var visits = await db.SupervisorViolations.AsNoTracking()
+            .Where(r => r.ActItemId == id)
+            .Select(r => new StoppageActItemUsageResponse
+            {
+                Source = "supervisor",
+                RecordId = r.VisitId,
+                Kind = "Сводка СВ",
+                ReportDate = r.Visit.VisitDate,
+                Brigade = r.Visit.BrigadeName,
+                SequenceNo = null,
+                Comment = r.Description,
+                IsResolved = null
+            })
+            .ToListAsync(cancellationToken);
+
+        var rows = new List<StoppageActItemUsageResponse>(stoppages.Count + inspections.Count + visits.Count);
         rows.AddRange(stoppages);
         foreach (var r in inspections)
         {
@@ -404,6 +429,8 @@ public sealed class BrigadeRatingController(
                 IsResolved = r.IsResolved
             });
         }
+
+        rows.AddRange(visits);
 
         return Ok(rows
             .OrderByDescending(x => x.ReportDate)
@@ -537,6 +564,126 @@ public sealed class BrigadeRatingController(
         }
 
         return NoContent();
+    }
+
+    /// <summary>
+    /// Слить дубли: оставляем пункт с меньшим SortOrder, пишем новое имя,
+    /// все ссылки в остановках/проверках/сводке СВ переводим на него.
+    /// </summary>
+    [HttpPost("act-items/merge")]
+    public async Task<ActionResult<MergeStoppageActItemsResponse>> MergeActItems(
+        [FromBody] MergeStoppageActItemsRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (!await CanOperateAsync(cancellationToken))
+        {
+            return Forbid();
+        }
+
+        var ids = (request.Ids ?? [])
+            .Where(x => x != Guid.Empty)
+            .Distinct()
+            .ToList();
+        if (ids.Count < 2)
+        {
+            return BadRequest(new { error = "act_item_merge_ids", message = "Отметьте несколько пунктов для объединения." });
+        }
+
+        var text = (request.Text ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return BadRequest(new { error = "act_item_text_required", message = "Укажите текст пункта." });
+        }
+
+        if (text.Length > 500)
+        {
+            return BadRequest(new { error = "field_too_long", message = "Поле «Текст» длиннее 500 символов." });
+        }
+
+        var items = await db.StoppageActItems
+            .Where(x => ids.Contains(x.Id))
+            .ToListAsync(cancellationToken);
+        if (items.Count != ids.Count)
+        {
+            return BadRequest(new { error = "act_item_merge_missing", message = "Один из выбранных пунктов уже удалён." });
+        }
+
+        var textLower = text.ToLower();
+        var clash = await db.StoppageActItems.AsNoTracking()
+            .AnyAsync(x => !ids.Contains(x.Id) && x.Text.ToLower() == textLower, cancellationToken);
+        if (clash)
+        {
+            return BadRequest(new { error = "act_item_merge_duplicate", message = "Пункт с таким текстом уже есть в справочнике." });
+        }
+
+        var survivor = items
+            .OrderBy(x => x.SortOrder)
+            .ThenBy(x => x.CreatedAt)
+            .ThenBy(x => x.Id)
+            .First();
+        var dropIds = items.Where(x => x.Id != survivor.Id).Select(x => x.Id).ToList();
+        var allIds = items.Select(x => x.Id).ToList();
+
+        survivor.Text = text;
+        survivor.IsActive = items.Any(x => x.IsActive);
+
+        var usageUpdated = 0;
+        var stopRemarks = await db.StoppageRemarks
+            .Where(r => r.ActItemId != null && allIds.Contains(r.ActItemId.Value))
+            .ToListAsync(cancellationToken);
+        foreach (var r in stopRemarks)
+        {
+            r.ActItemId = survivor.Id;
+            r.Text = text;
+            r.IsManual = false;
+            usageUpdated++;
+        }
+
+        var inspRemarks = await db.BrigadeInspectionRemarks
+            .Where(r => r.ActItemId != null && allIds.Contains(r.ActItemId.Value))
+            .ToListAsync(cancellationToken);
+        foreach (var r in inspRemarks)
+        {
+            r.ActItemId = survivor.Id;
+            r.Text = text;
+            r.IsManual = false;
+            usageUpdated++;
+        }
+
+        var svViolations = await db.SupervisorViolations
+            .Where(r => r.ActItemId != null && allIds.Contains(r.ActItemId.Value))
+            .ToListAsync(cancellationToken);
+        foreach (var r in svViolations)
+        {
+            r.ActItemId = survivor.Id;
+            r.ViolationTypeText = text;
+            r.IsManual = false;
+            usageUpdated++;
+        }
+
+        db.StoppageActItems.RemoveRange(items.Where(x => x.Id != survivor.Id));
+        await db.SaveChangesAsync(cancellationToken);
+
+        // InMemory не умеет ExecuteUpdate — перенумеровываем оставшиеся строки в памяти.
+        var remaining = await db.StoppageActItems
+            .OrderBy(x => x.SortOrder)
+            .ThenBy(x => x.CreatedAt)
+            .ThenBy(x => x.Id)
+            .ToListAsync(cancellationToken);
+        for (var i = 0; i < remaining.Count; i++)
+        {
+            remaining[i].SortOrder = i + 1;
+        }
+
+        await db.SaveChangesAsync(cancellationToken);
+
+        return Ok(new MergeStoppageActItemsResponse
+        {
+            Id = survivor.Id,
+            Text = survivor.Text,
+            MergedCount = dropIds.Count + 1,
+            UsageUpdated = usageUpdated
+        });
     }
 
     [HttpPost("act-items/import/analyze")]
@@ -1030,6 +1177,7 @@ public sealed class BrigadeRatingController(
         [FromQuery] int? year = null,
         [FromQuery] int? month = null,
         [FromQuery] Guid? brigadeUserId = null,
+        [FromQuery] string? workshop = null,
         [FromQuery] int? skip = null,
         [FromQuery] int? take = null,
         CancellationToken cancellationToken = default)
@@ -1056,6 +1204,12 @@ public sealed class BrigadeRatingController(
         if (brigadeUserId is Guid bid && bid != Guid.Empty)
         {
             query = query.Where(x => x.BrigadeUserId == bid);
+        }
+
+        var workshopIds = await BrigadeListWorkshopFilter.BrigadeIdsAsync(db, workshop, cancellationToken);
+        if (workshopIds is not null)
+        {
+            query = query.Where(x => workshopIds.Contains(x.BrigadeUserId));
         }
 
         var rows = await query
@@ -1829,6 +1983,8 @@ public sealed class BrigadeRatingController(
     public async Task<IActionResult> ExportXlsx(
         [FromQuery] DateOnly? from = null,
         [FromQuery] DateOnly? to = null,
+        [FromQuery] Guid? brigadeUserId = null,
+        [FromQuery] string? workshop = null,
         CancellationToken cancellationToken = default)
     {
         if (!await CanViewAsync(cancellationToken))
@@ -1839,9 +1995,21 @@ public sealed class BrigadeRatingController(
         var (start, end) = ResolvePeriod(from, to);
         // Полный рейтинг / список: любой с доступом к разделу видит все бригады.
         var seeAll = true;
-        var rows = await ScopeStoppages(db.BrigadeStoppages.AsNoTracking()
+        var exportQuery = ScopeStoppages(db.BrigadeStoppages.AsNoTracking()
                 .Include(x => x.Remarks)
-                .Where(x => x.ReportDate >= start && x.ReportDate <= end), seeAll)
+                .Where(x => x.ReportDate >= start && x.ReportDate <= end), seeAll);
+        if (brigadeUserId is Guid bid && bid != Guid.Empty)
+        {
+            exportQuery = exportQuery.Where(x => x.BrigadeUserId == bid);
+        }
+
+        var workshopIds = await BrigadeListWorkshopFilter.BrigadeIdsAsync(db, workshop, cancellationToken);
+        if (workshopIds is not null)
+        {
+            exportQuery = exportQuery.Where(x => workshopIds.Contains(x.BrigadeUserId));
+        }
+
+        var rows = await exportQuery
             .OrderBy(x => x.ReportDate)
             .ThenBy(x => x.StoppedAt)
             .ToListAsync(cancellationToken);

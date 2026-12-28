@@ -355,7 +355,7 @@ public sealed class BrigadeRatingStoppageModel(CrownApiClient api, AppTime time)
             .ToList();
         if (remarks.Count == 0)
         {
-            return await FailAsync("Добавьте хотя бы один пункт акта.");
+            return await FailAsync("Добавьте хотя бы одно нарушение.");
         }
 
         var stopperCustomer = await ResolveInlineCustomerAsync(

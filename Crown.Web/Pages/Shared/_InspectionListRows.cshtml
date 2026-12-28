@@ -17,18 +17,8 @@
             <td>@BrigadeRatingInspectionsModel.Dash(i.MasterName)</td>
             <td>@BrigadeRatingInspectionsModel.OutcomeLabel(i.Outcome)</td>
             <td>@BrigadeRatingInspectionsModel.Dash(i.Well)</td>
-            <td class="inspection-remarks">
-                @if (i.RemarkTexts.Count == 0)
-                {
-                    <span class="text-muted">без нарушений</span>
-                }
-                else
-                {
-                    @foreach (var t in i.RemarkTexts)
-                    {
-                        <div class="inspection-remark-line">@t</div>
-                    }
-                }
+            <td>
+                <partial name="_InspectionRemarksBadge" model="i" />
             </td>
             <td>@BrigadeRatingInspectionsModel.Dash(i.CheckerPosition)</td>
             <td>@BrigadeRatingInspectionsModel.Dash(i.CheckerName)</td>
@@ -43,7 +33,9 @@
             <td>@BrigadeRatingInspectionsModel.Dash(i.Workshop)</td>
             <td>@BrigadeRatingInspectionsModel.Dash(i.BrigadeNumber)</td>
             <td>@BrigadeRatingInspectionsModel.Dash(i.MasterName)</td>
-            <td>@i.RemarkCount</td>
+            <td>
+                <partial name="_InspectionRemarksBadge" model="i" />
+            </td>
             <td>@BrigadeRatingInspectionsModel.Dash(i.CheckerPosition)</td>
             <td>@BrigadeRatingInspectionsModel.Dash(i.CheckerName)</td>
             <td class="text-nowrap">@BrigadeRatingInspectionsModel.FixDateLabel(i)</td>
@@ -57,7 +49,9 @@
             <td>@BrigadeRatingInspectionsModel.Dash(i.BrigadeNumber)</td>
             <td>@BrigadeRatingInspectionsModel.Dash(i.MasterName)</td>
             <td>@BrigadeRatingInspectionsModel.Dash(i.PrescriptionNumber)</td>
-            <td>@i.RemarkCount</td>
+            <td>
+                <partial name="_InspectionRemarksBadge" model="i" />
+            </td>
             <td>@BrigadeRatingInspectionsModel.Dash(i.CheckerPosition)</td>
             <td>@BrigadeRatingInspectionsModel.Dash(i.CheckerName)</td>
             <td class="text-nowrap">@BrigadeRatingInspectionsModel.FixDateLabel(i)</td>
@@ -71,18 +65,8 @@
             <td>@BrigadeRatingInspectionsModel.Dash(i.BrigadeNumber)</td>
             <td>@BrigadeRatingInspectionsModel.Dash(i.MasterName)</td>
             <td>@BrigadeRatingInspectionsModel.Dash(i.Well)</td>
-            <td class="inspection-remarks">
-                @if (i.RemarkTexts.Count == 0)
-                {
-                    <span class="text-muted">без нарушений</span>
-                }
-                else
-                {
-                    @foreach (var t in i.RemarkTexts)
-                    {
-                        <div class="inspection-remark-line">@t</div>
-                    }
-                }
+            <td>
+                <partial name="_InspectionRemarksBadge" model="i" />
             </td>
             <td>@BrigadeRatingInspectionsModel.Dash(i.CheckerPosition)</td>
             <td>@BrigadeRatingInspectionsModel.Dash(i.CheckerName)</td>

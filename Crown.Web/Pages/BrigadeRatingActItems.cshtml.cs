@@ -53,6 +53,12 @@ public sealed class BrigadeRatingActItemsModel(CrownApiClient api) : PageModel
     [BindProperty]
     public string? ClearPassword { get; set; }
 
+    [BindProperty]
+    public List<Guid> MergeIds { get; set; } = [];
+
+    [BindProperty]
+    public string? MergeText { get; set; }
+
     public async Task<IActionResult> OnGetAsync()
     {
         if (!CanOperate)
@@ -162,6 +168,50 @@ public sealed class BrigadeRatingActItemsModel(CrownApiClient api) : PageModel
         }
 
         TempData["Ok"] = "Сохранено.";
+        return RedirectToPage(ListRoute());
+    }
+
+    public async Task<IActionResult> OnPostMergeAsync()
+    {
+        if (!CanOperate)
+        {
+            return Forbid();
+        }
+
+        var ids = MergeIds.Where(x => x != Guid.Empty).Distinct().ToList();
+        var text = (MergeText ?? string.Empty).Trim();
+        if (ids.Count < 2)
+        {
+            Error = "Отметьте несколько пунктов для объединения.";
+            await LoadAsync();
+            return Page();
+        }
+
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            Error = "Укажите новое имя пункта.";
+            await LoadAsync();
+            return Page();
+        }
+
+        var result = await api.PostAsync<MergeStoppageActItemsResult>(
+            "api/brigade-rating/act-items/merge",
+            new MergeStoppageActItemsRequest { Ids = ids, Text = text },
+            HttpContext.RequestAborted);
+        if (result.IsUnauthorized)
+        {
+            return Challenge();
+        }
+
+        if (!result.Ok || result.Data is null)
+        {
+            Error = result.Error ?? "Не удалось объединить пункты.";
+            await LoadAsync();
+            return Page();
+        }
+
+        TempData["Ok"] =
+            $"Объединено пунктов: {result.Data.MergedCount}. Обновлено использований: {result.Data.UsageUpdated}.";
         return RedirectToPage(ListRoute());
     }
 

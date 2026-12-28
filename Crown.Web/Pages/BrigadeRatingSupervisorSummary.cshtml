@@ -10,7 +10,8 @@
         ("to", Model.Period == "custom" ? Model.To?.ToString("yyyy-MM-dd") : null),
         ("year", Model.Period is "month" or "year" ? Model.Year?.ToString() : null),
         ("month", Model.Period == "month" ? Model.Month?.ToString() : null),
-        ("brigadeUserId", Model.BrigadeUserId?.ToString()));
+        ("brigadeUserId", Model.BrigadeUserId?.ToString()),
+        ("workshop", Model.Workshop));
     var moreUrl = UiHelpers.BuildUrl(
         "/brigade-rating/supervisor-summary",
         ("handler", "More"),
@@ -19,7 +20,8 @@
         ("to", Model.Period == "custom" ? Model.To?.ToString("yyyy-MM-dd") : null),
         ("year", Model.Period is "month" or "year" ? Model.Year?.ToString() : null),
         ("month", Model.Period == "month" ? Model.Month?.ToString() : null),
-        ("brigadeUserId", Model.BrigadeUserId?.ToString()));
+        ("brigadeUserId", Model.BrigadeUserId?.ToString()),
+        ("workshop", Model.Workshop));
 }
 
 @Html.AntiForgeryToken()
@@ -27,7 +29,7 @@
 <div class="crown-page-head">
     <h1 class="section-title">Сводка супервайзера</h1>
     <div class="crown-page-head-actions">
-        <partial name="_BrigadeRatingSectionTabs" model='("supervisor-summary", Model.Period, Model.From, Model.To, Model.Year, Model.Month)' />
+        <partial name="_BrigadeRatingSectionTabs" model='("supervisor-summary", Model.Period, Model.From, Model.To, Model.Year, Model.Month, Model.Workshop, Model.BrigadeUserId)' />
         @if (Model.CanEnter)
         {
             <a class="btn btn-outline-primary btn-sm" href="/brigade-rating/supervisor-summary/import" title="xlsx с сопоставлением столбцов">Импорт</a>
@@ -49,7 +51,7 @@
         <a class="btn btn-sm @(Model.Period == "month" ? "btn-primary" : "btn-outline-secondary")" href="@Model.PeriodUrl("month")">Месяц</a>
         <a class="btn btn-sm @(Model.Period == "year" ? "btn-primary" : "btn-outline-secondary")" href="@Model.PeriodUrl("year")">Год</a>
         <a class="btn btn-sm @(Model.Period == "custom" ? "btn-primary" : "btn-outline-secondary")"
-           href="@UiHelpers.BuildUrl("/brigade-rating/supervisor-summary", ("period", "custom"), ("from", Model.From?.ToString("yyyy-MM-dd")), ("to", Model.To?.ToString("yyyy-MM-dd")), ("brigadeUserId", Model.BrigadeUserId?.ToString()))">Период</a>
+           href="@UiHelpers.BuildUrl("/brigade-rating/supervisor-summary", ("period", "custom"), ("from", Model.From?.ToString("yyyy-MM-dd")), ("to", Model.To?.ToString("yyyy-MM-dd")), ("brigadeUserId", Model.BrigadeUserId?.ToString()), ("workshop", Model.Workshop))">Период</a>
     </div>
 
     @if (Model.Period == "month")
@@ -59,6 +61,10 @@
             @if (Model.BrigadeUserId is Guid bid)
             {
                 <input type="hidden" name="brigadeUserId" value="@bid" />
+            }
+            @if (!string.IsNullOrWhiteSpace(Model.Workshop))
+            {
+                <input type="hidden" name="workshop" value="@Model.Workshop" />
             }
             <div class="filter-field filter-field-inline">
                 <label class="form-label" for="sv-month">Месяц</label>
@@ -88,6 +94,10 @@
             {
                 <input type="hidden" name="brigadeUserId" value="@bid" />
             }
+            @if (!string.IsNullOrWhiteSpace(Model.Workshop))
+            {
+                <input type="hidden" name="workshop" value="@Model.Workshop" />
+            }
             <div class="filter-field filter-field-inline">
                 <label class="form-label" for="sv-year">Год</label>
                 <select id="sv-year" class="form-select" name="year" onchange="this.form.requestSubmit()">
@@ -107,6 +117,10 @@
             {
                 <input type="hidden" name="brigadeUserId" value="@bid" />
             }
+            @if (!string.IsNullOrWhiteSpace(Model.Workshop))
+            {
+                <input type="hidden" name="workshop" value="@Model.Workshop" />
+            }
             <div class="filter-field filter-field-inline">
                 <label class="form-label" for="sv-from">С</label>
                 <input id="sv-from" class="form-control" type="date" name="from" value="@Model.From?.ToString("yyyy-MM-dd")" />
@@ -120,13 +134,7 @@
     }
 </div>
 
-@if (Model.BrigadeUserId is not null)
-{
-    <div class="list-filters mb-3">
-        <span class="text-muted">Бригада: @(Model.BrigadeFilterName ?? Model.BrigadeUserId.ToString())</span>
-        <a class="btn btn-sm btn-outline-secondary" href="@Model.ClearBrigadeUrl">Все бригады</a>
-    </div>
-}
+<partial name="_BrigadeRatingWorkshopBrigadeFilters" model="Model.WorkshopBrigadeFilters" />
 
 @if (!string.IsNullOrEmpty(Model.Error))
 {
@@ -143,7 +151,7 @@
                 <th>Скважина</th>
                 <th>Цех</th>
                 <th>Супервайзер</th>
-                <th>Нарушений</th>
+                <th>Нарушения</th>
                 <th>Ост.ч</th>
                 <th>Штраф.ч</th>
             </tr>
@@ -166,7 +174,10 @@
 </section>
 <div class="infinite-scroll-sentinel" hidden></div>
 
+<partial name="_BrigadeRemarksOverlay" />
+
 @section Scripts {
+<script src="~/js/brigade-remarks-overlay.js" asp-append-version="true"></script>
 <script>
 (() => {
     document.querySelector('[data-infinite-scroll]')?.addEventListener('click', (e) => {
@@ -174,6 +185,20 @@
         if (!tr || e.target.closest('button, a, input, select, label')) return;
         const href = tr.getAttribute('data-href');
         if (href) window.location.href = href;
+    });
+
+    window.CrownBrigadeRemarks.mount({
+        canEnter: false,
+        idAttr: 'data-visit-id',
+        loadUrl: (id) => `/brigade-rating/supervisor-summary?handler=Visit&id=${encodeURIComponent(id)}`,
+        resolveUrl: null,
+        meta: (data) => `${data.brigadeName} · ${data.visitDate} · ${data.supervisorName}`,
+        items: (data) => (data.violations || []).map(v => ({
+            id: v.id,
+            text: v.violationTypeText,
+            comment: v.description,
+            isManual: v.isManual
+        }))
     });
 })();
 </script>

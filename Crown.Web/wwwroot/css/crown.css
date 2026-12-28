@@ -1465,6 +1465,20 @@ a.brigade-top-detail-link:hover {
 
 .brigade-remark-text { flex: 1 1 auto; }
 
+/* Кнопка «Устранено» в оверлее — без карточной рамки .content form. */
+.brigade-remark-row form,
+.page-content .brigade-remark-row form,
+.content .brigade-remark-row form {
+    background: none;
+    border: none;
+    border-radius: 0;
+    padding: 0;
+    box-shadow: none;
+    max-width: none;
+    width: auto;
+    margin: 0;
+}
+
 .brigade-remark-editor {
     display: grid;
     gap: 0.45rem;
@@ -1590,9 +1604,27 @@ a.brigade-top-detail-link:hover {
     overflow: auto;
 }
 
+/* «Нарушения» идут сразу после заметки: у ячеек грида margin снят, без этого кнопки липнут к textarea. */
+.entry-remarks {
+    margin-top: 0.85rem;
+}
+
 .act-item-text {
     width: 100%;
     min-width: 0;
+}
+
+/* Колонка галочки узкая: fixed-таблица режет ячейку ellipsis, рядом с чекбоксом рисуется «…». */
+.schedule-desktop-table > .table.act-items-table > thead > tr > th:first-child,
+.schedule-desktop-table > .table.act-items-table > tbody > tr > td:first-child {
+    width: 2.8rem;
+    min-width: 2.8rem;
+    overflow: visible;
+    text-overflow: clip;
+    white-space: nowrap;
+    word-break: normal;
+    padding-left: 0.55rem;
+    padding-right: 0.35rem;
 }
 
 .act-items-mobile {

@@ -1,0 +1,10 @@
+@model BrigadeInspectionListItem
+<button type="button"
+        class="brigade-remarks-open brigade-click-badge @(Model.UnresolvedRemarkCount > 0 ? "brigade-click-badge-open" : null)"
+        data-inspection-id="@Model.Id">
+    @Model.RemarkCount
+    @if (Model.UnresolvedRemarkCount > 0)
+    {
+        <span>(@Model.UnresolvedRemarkCount)</span>
+    }
+</button>

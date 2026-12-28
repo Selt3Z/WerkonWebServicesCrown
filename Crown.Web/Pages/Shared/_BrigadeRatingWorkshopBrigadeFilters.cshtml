@@ -1,0 +1,93 @@
+@model BrigadeRatingWorkshopBrigadeFilterVm
+@{
+    var visible = string.IsNullOrWhiteSpace(Model.Workshop)
+        ? Model.Brigades
+        : Model.Brigades.Where(b => BrigadeRatingListLookups.SameWorkshop(b.Workshop, Model.Workshop)).ToList();
+    var brigadesJson = System.Text.Json.JsonSerializer.Serialize(
+        Model.Brigades.Select(b => new { id = b.Id, name = b.Name, workshop = b.Workshop ?? "" }));
+}
+<form method="get" class="list-filters mb-3" id="brigade-workshop-filters">
+    <input type="hidden" name="period" value="@Model.Period" />
+    @if (Model.Period == "custom")
+    {
+        <input type="hidden" name="from" value="@Model.From?.ToString("yyyy-MM-dd")" />
+        <input type="hidden" name="to" value="@Model.To?.ToString("yyyy-MM-dd")" />
+    }
+    @if (Model.Period is "month" or "year")
+    {
+        <input type="hidden" name="year" value="@Model.Year" />
+    }
+    @if (Model.Period == "month")
+    {
+        <input type="hidden" name="month" value="@Model.Month" />
+    }
+    <div class="filter-field filter-field-inline">
+        <label class="form-label" for="list-workshop">Цех</label>
+        <select id="list-workshop" class="form-select" name="workshop">
+            <option value="">Все</option>
+            @foreach (var w in Model.Workshops)
+            {
+                if (BrigadeRatingListLookups.SameWorkshop(Model.Workshop, w))
+                {
+                    <option value="@w" selected>@w</option>
+                }
+                else
+                {
+                    <option value="@w">@w</option>
+                }
+            }
+        </select>
+    </div>
+    <div class="filter-field filter-field-inline">
+        <label class="form-label" for="list-brigade">Бригада</label>
+        <select id="list-brigade" class="form-select" name="brigadeUserId">
+            <option value="">Все</option>
+            @foreach (var b in visible)
+            {
+                if (Model.BrigadeUserId == b.Id)
+                {
+                    <option value="@b.Id" data-workshop="@(b.Workshop ?? "")" selected>@b.Name</option>
+                }
+                else
+                {
+                    <option value="@b.Id" data-workshop="@(b.Workshop ?? "")">@b.Name</option>
+                }
+            }
+        </select>
+    </div>
+</form>
+<script>
+(() => {
+    const form = document.getElementById('brigade-workshop-filters');
+    const workshop = document.getElementById('list-workshop');
+    const brigade = document.getElementById('list-brigade');
+    if (!form || !workshop || !brigade) return;
+    const all = @Html.Raw(brigadesJson);
+    const sameWs = (a, b) => (a || '').trim().toLowerCase() === (b || '').trim().toLowerCase();
+
+    // Цех сужает список бригад; чужая бригада сбрасывается.
+    function refillBrigades() {
+        const ws = workshop.value;
+        const keep = brigade.value;
+        brigade.innerHTML = '';
+        const allOpt = document.createElement('option');
+        allOpt.value = '';
+        allOpt.textContent = 'Все';
+        brigade.appendChild(allOpt);
+        all.filter(b => !ws || sameWs(b.workshop, ws)).forEach(b => {
+            const opt = document.createElement('option');
+            opt.value = b.id;
+            opt.textContent = b.name;
+            opt.dataset.workshop = b.workshop || '';
+            brigade.appendChild(opt);
+        });
+        brigade.value = [...brigade.options].some(o => o.value === keep) ? keep : '';
+    }
+
+    workshop.addEventListener('change', () => {
+        refillBrigades();
+        form.requestSubmit();
+    });
+    brigade.addEventListener('change', () => form.requestSubmit());
+})();
+</script>

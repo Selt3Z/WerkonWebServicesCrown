@@ -39,13 +39,31 @@ public sealed class BrigadeRatingSupervisorSummaryModel(CrownApiClient api, AppT
     [BindProperty(SupportsGet = true)]
     public Guid? BrigadeUserId { get; set; }
 
+    [BindProperty(SupportsGet = true)]
+    public string? Workshop { get; set; }
+
+    public List<BrigadeParticipant> Brigades { get; private set; } = [];
+
+    public List<string> Workshops { get; private set; } = [];
+
+    public BrigadeRatingWorkshopBrigadeFilterVm WorkshopBrigadeFilters => new()
+    {
+        Period = Period,
+        From = From,
+        To = To,
+        Year = Year,
+        Month = Month,
+        Workshop = Workshop,
+        BrigadeUserId = BrigadeUserId,
+        Workshops = Workshops,
+        Brigades = Brigades
+    };
+
     public List<SupervisorVisitListItem> Items { get; private set; } = [];
 
     public bool HasMore { get; private set; }
 
     public string? Error { get; private set; }
-
-    public string? BrigadeFilterName { get; private set; }
 
     public IReadOnlyList<int> AvailableYears { get; private set; } = [];
 
@@ -54,16 +72,8 @@ public sealed class BrigadeRatingSupervisorSummaryModel(CrownApiClient api, AppT
             "/brigade-rating/supervisor-summary",
             ("period", period),
             ("year", period == "year" ? Year?.ToString() : null),
-            ("brigadeUserId", BrigadeUserId?.ToString()));
-
-    public string ClearBrigadeUrl =>
-        UiHelpers.BuildUrl(
-            "/brigade-rating/supervisor-summary",
-            ("period", Period),
-            ("from", Period == "custom" ? From?.ToString("yyyy-MM-dd") : null),
-            ("to", Period == "custom" ? To?.ToString("yyyy-MM-dd") : null),
-            ("year", Period is "month" or "year" ? Year?.ToString() : null),
-            ("month", Period == "month" ? Month?.ToString() : null));
+            ("brigadeUserId", BrigadeUserId?.ToString()),
+            ("workshop", Workshop));
 
     public async Task<IActionResult> OnGetAsync()
     {
@@ -73,6 +83,7 @@ public sealed class BrigadeRatingSupervisorSummaryModel(CrownApiClient api, AppT
         }
 
         Period = NormalizePeriod(Period);
+        await LoadBrigadeFiltersAsync();
         var today = time.GetToday();
         if (Period == "custom" && From is null && To is null)
         {
@@ -102,10 +113,6 @@ public sealed class BrigadeRatingSupervisorSummaryModel(CrownApiClient api, AppT
         Items = items;
         HasMore = hasMore;
         Error = error;
-        if (BrigadeUserId is Guid bid && bid != Guid.Empty)
-        {
-            BrigadeFilterName = items.FirstOrDefault(x => x.BrigadeUserId == bid)?.BrigadeName;
-        }
 
         return Page();
     }
@@ -123,6 +130,7 @@ public sealed class BrigadeRatingSupervisorSummaryModel(CrownApiClient api, AppT
         }
 
         Period = NormalizePeriod(Period);
+        await LoadBrigadeFiltersAsync();
         var (items, hasMore, _, _, challenge) = await LoadAsync(skip);
         if (challenge)
         {
@@ -133,6 +141,29 @@ public sealed class BrigadeRatingSupervisorSummaryModel(CrownApiClient api, AppT
         return Partial("_SupervisorSummaryListRows", (CanEnter, items));
     }
 
+    public async Task<IActionResult> OnGetVisitAsync(Guid id)
+    {
+        if (!CanAccess)
+        {
+            return Forbid();
+        }
+
+        var result = await api.GetAsync<SupervisorVisitDetail>(
+            $"api/brigade-rating/supervisor-summary/{id}",
+            HttpContext.RequestAborted);
+        if (result.IsUnauthorized)
+        {
+            return Challenge();
+        }
+
+        if (!result.Ok || result.Data is null)
+        {
+            return NotFound();
+        }
+
+        return new JsonResult(result.Data, CrownApiClient.JsonOptions);
+    }
+
     public async Task<IActionResult> OnGetExportAsync()
     {
         if (!CanAccess)
@@ -141,16 +172,21 @@ public sealed class BrigadeRatingSupervisorSummaryModel(CrownApiClient api, AppT
         }
 
         Period = NormalizePeriod(Period);
+        await LoadBrigadeFiltersAsync();
         var today = time.GetToday();
         var url = Period == "custom"
             ? UiHelpers.BuildUrl(
                 "api/brigade-rating/supervisor-summary/export.xlsx",
                 ("from", From?.ToString("yyyy-MM-dd")),
-                ("to", To?.ToString("yyyy-MM-dd")))
+                ("to", To?.ToString("yyyy-MM-dd")),
+                ("brigadeUserId", BrigadeUserId?.ToString()),
+                ("workshop", Workshop))
             : UiHelpers.BuildUrl(
                 "api/brigade-rating/supervisor-summary/export.xlsx",
                 ("from", ResolveExportFrom(Period, Year, Month, today)?.ToString("yyyy-MM-dd")),
-                ("to", ResolveExportTo(Period, Year, Month, today)?.ToString("yyyy-MM-dd")));
+                ("to", ResolveExportTo(Period, Year, Month, today)?.ToString("yyyy-MM-dd")),
+                ("brigadeUserId", BrigadeUserId?.ToString()),
+                ("workshop", Workshop));
 
         var response = await api.OpenDownloadAsync(url, HttpContext.RequestAborted);
         if (response is null)
@@ -184,6 +220,7 @@ public sealed class BrigadeRatingSupervisorSummaryModel(CrownApiClient api, AppT
             ("year", Period is "month" or "year" ? Year?.ToString() : null),
             ("month", Period == "month" ? Month?.ToString() : null),
             ("brigadeUserId", BrigadeUserId?.ToString()),
+            ("workshop", Workshop),
             ("skip", skip.ToString()),
             ("take", UiHelpers.PageSize.ToString()));
 
@@ -199,6 +236,15 @@ public sealed class BrigadeRatingSupervisorSummaryModel(CrownApiClient api, AppT
         }
 
         return (result.Data.Items, result.Data.HasMore, result.Data, null, false);
+    }
+
+    private async Task LoadBrigadeFiltersAsync()
+    {
+        var loaded = await BrigadeRatingListLookups.LoadAsync(api, HttpContext, Workshop, BrigadeUserId);
+        Brigades = loaded.Brigades;
+        Workshops = loaded.Workshops;
+        Workshop = loaded.Workshop;
+        BrigadeUserId = loaded.BrigadeUserId;
     }
 
     private static string NormalizePeriod(string? period) =>

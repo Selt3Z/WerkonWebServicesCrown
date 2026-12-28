@@ -124,6 +124,7 @@ public sealed class InspectionsController(
         [FromQuery] int? skip = null,
         [FromQuery] int? take = null,
         [FromQuery] Guid? brigadeUserId = null,
+        [FromQuery] string? workshop = null,
         CancellationToken cancellationToken = default)
     {
         if (!await CanViewAsync())
@@ -153,8 +154,15 @@ public sealed class InspectionsController(
             listQuery = listQuery.Where(x => x.BrigadeUserId == bid);
         }
 
+        var workshopIds = await BrigadeListWorkshopFilter.BrigadeIdsAsync(db, workshop, cancellationToken);
+        if (workshopIds is not null)
+        {
+            listQuery = listQuery.Where(x => workshopIds.Contains(x.BrigadeUserId));
+        }
+
         var rows = await listQuery
-            .OrderByDescending(x => x.SequenceNo)
+            .OrderByDescending(x => x.ReportDate)
+            .ThenByDescending(x => x.SequenceNo)
             .ThenByDescending(x => x.Id)
             .Skip(normalizedSkip)
             .Take(normalizedTake + 1)
@@ -188,6 +196,7 @@ public sealed class InspectionsController(
         [FromQuery] DateOnly? to = null,
         [FromQuery] BrigadeInspectionKind? kind = null,
         [FromQuery] Guid? brigadeUserId = null,
+        [FromQuery] string? workshop = null,
         CancellationToken cancellationToken = default)
     {
         if (!await CanViewAsync())
@@ -212,6 +221,12 @@ public sealed class InspectionsController(
         if (brigadeUserId is Guid bid && bid != Guid.Empty)
         {
             query = query.Where(x => x.BrigadeUserId == bid);
+        }
+
+        var workshopIds = await BrigadeListWorkshopFilter.BrigadeIdsAsync(db, workshop, cancellationToken);
+        if (workshopIds is not null)
+        {
+            query = query.Where(x => workshopIds.Contains(x.BrigadeUserId));
         }
 
         var rows = await query
@@ -434,6 +449,48 @@ public sealed class InspectionsController(
             [saved.MasterPersonId, saved.CheckerPersonId, saved.FixResponsiblePersonId],
             cancellationToken);
         return Ok(MapDetail(saved, savedLive, savedPeople));
+    }
+
+    /// <summary>Переключить «устранено» у нарушения проверки — как у пунктов остановки.</summary>
+    [HttpPatch("remarks/{id:guid}/resolved")]
+    public async Task<ActionResult<BrigadeInspectionRemarkResponse>> SetRemarkResolved(
+        Guid id,
+        [FromBody] SetRemarkResolvedRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (!await CanViewAsync())
+        {
+            return Forbid();
+        }
+
+        var remark = await db.BrigadeInspectionRemarks
+            .Include(x => x.Inspection)
+            .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+        if (remark is null)
+        {
+            return NotFound();
+        }
+
+        if (!IsStaff() && !await CanOperateAsync())
+        {
+            return Forbid();
+        }
+
+        remark.IsResolved = request.IsResolved;
+        remark.ResolvedAt = request.IsResolved ? DateTimeOffset.UtcNow : null;
+        await db.SaveChangesAsync(cancellationToken);
+
+        return Ok(new BrigadeInspectionRemarkResponse
+        {
+            Id = remark.Id,
+            ActItemId = remark.ActItemId,
+            Text = remark.Text,
+            Comment = remark.Comment,
+            IsManual = remark.IsManual,
+            IsResolved = remark.IsResolved,
+            ResolvedAt = remark.ResolvedAt,
+            SortOrder = remark.SortOrder
+        });
     }
 
     [HttpDelete("{id:guid}")]
@@ -1064,6 +1121,7 @@ public sealed class InspectionsController(
         var item = new BrigadeInspectionListItemResponse();
         FillCommon(item, x, live, livePeople);
         item.RemarkCount = remarks.Count;
+        item.UnresolvedRemarkCount = remarks.Count(r => !r.IsResolved);
         item.RemarkTexts = remarks.Select(FormatRemark).ToList();
         return item;
     }
@@ -1077,6 +1135,7 @@ public sealed class InspectionsController(
         var item = new BrigadeInspectionDetailResponse();
         FillCommon(item, x, live, livePeople);
         item.RemarkCount = remarks.Count;
+        item.UnresolvedRemarkCount = remarks.Count(r => !r.IsResolved);
         item.RemarkTexts = remarks.Select(FormatRemark).ToList();
         item.Remarks = remarks.Select(r => new BrigadeInspectionRemarkResponse
         {

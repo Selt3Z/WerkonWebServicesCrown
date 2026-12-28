@@ -293,16 +293,23 @@ begin_step "Сборка образов api + web + backup (самый долг�
 STEP_T="$(now_epoch)"
 echo "Docker progress=plain — смотри слои #1, #2… и heartbeat каждые ${HEARTBEAT_SECONDS}с"
 start_heartbeat "docker compose build" "$STEP_T"
-if ! "${COMPOSE[@]}" --progress=plain build api web backup; then
-  stop_heartbeat
-  echo "ERROR: docker compose build failed." >&2
-  echo "Частые причины:" >&2
-  echo "  - mcr.microsoft.com / Docker Hub недоступны (образы sdk/aspnet/postgres/caddy)" >&2
-  echo "  - нет $COMPOSE_FILE_PATH (клон / mount /update/repo)" >&2
-  echo "  - UPDATE_REPO_PATH (хост) неверный для bind-mount'ов в yml" >&2
-  echo "  - нет docker-compose-v2 на хосте (см. prepare-docker-cli.sh)" >&2
-  echo "Лог: $LOG" >&2
-  exit 1
+# --pull: без него docker берёт базовый образ из кэша, и патчи безопасности runtime не приезжают.
+# Если registry недоступен — собираем из кэша, чтобы обновление не встало, и предупреждаем в конце.
+PULL_FAILED=0
+if ! "${COMPOSE[@]}" --progress=plain build --pull api web backup; then
+  PULL_FAILED=1
+  echo "WARN: build --pull не прошёл — пробуем из локального кэша." >&2
+  if ! "${COMPOSE[@]}" --progress=plain build api web backup; then
+    stop_heartbeat
+    echo "ERROR: docker compose build failed." >&2
+    echo "Частые причины:" >&2
+    echo "  - mcr.microsoft.com / Docker Hub недоступны (образы sdk/aspnet/postgres/caddy)" >&2
+    echo "  - нет $COMPOSE_FILE_PATH (клон / mount /update/repo)" >&2
+    echo "  - UPDATE_REPO_PATH (хост) неверный для bind-mount'ов в yml" >&2
+    echo "  - нет docker-compose-v2 на хосте (см. prepare-docker-cli.sh)" >&2
+    echo "Лог: $LOG" >&2
+    exit 1
+  fi
 fi
 end_step "$STEP_T"
 
@@ -369,4 +376,9 @@ echo ""
 echo "$(progress_bar "$TOTAL_STEPS")  ГОТОВО"
 echo "=== WWS Crown stack update finished at $(date -Iseconds) ==="
 echo "Суммарно: $(fmt_elapsed $(( $(now_epoch) - SCRIPT_START_EPOCH ))) | лог: $LOG"
-write_update_status false 100 "ok" "Update finished"
+if (( PULL_FAILED == 1 )); then
+  echo "WARN: базовые образы НЕ обновлены (сборка из кэша) — повторите, когда registry доступен." >&2
+  write_update_status false 100 "ok" "Update finished (base images NOT updated)"
+else
+  write_update_status false 100 "ok" "Update finished"
+fi

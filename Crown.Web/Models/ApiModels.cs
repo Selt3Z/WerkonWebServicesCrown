@@ -699,6 +699,20 @@ public sealed class SaveStoppageActItemRequest
     public int SortOrder { get; set; }
 }
 
+public sealed class MergeStoppageActItemsRequest
+{
+    public List<Guid> Ids { get; set; } = [];
+    public string Text { get; set; } = string.Empty;
+}
+
+public sealed class MergeStoppageActItemsResult
+{
+    public Guid Id { get; set; }
+    public string Text { get; set; } = string.Empty;
+    public int MergedCount { get; set; }
+    public int UsageUpdated { get; set; }
+}
+
 public sealed class StoppageWorkItem
 {
     public Guid Id { get; set; }
@@ -904,6 +918,7 @@ public class BrigadeInspectionListItem
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset? UpdatedAt { get; set; }
     public int RemarkCount { get; set; }
+    public int UnresolvedRemarkCount { get; set; }
     public List<string> RemarkTexts { get; set; } = [];
 }
 

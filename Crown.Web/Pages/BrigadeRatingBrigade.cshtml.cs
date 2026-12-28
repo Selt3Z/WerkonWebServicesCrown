@@ -222,10 +222,89 @@ public sealed class BrigadeRatingBrigadeModel(CrownApiClient api) : PageModel
 
         if (!result.Ok)
         {
-            TempData["Warn"] = result.Error ?? "Не удалось обновить пункт.";
+            TempData["Warn"] = result.Error ?? "Не удалось обновить нарушение.";
         }
 
         return RedirectToPage(new { id = Id, period, from, to, year, month, tab = tab ?? "stoppages", insp });
+    }
+
+    public async Task<IActionResult> OnGetInspectionAsync(Guid inspectionId)
+    {
+        if (!CanAccess)
+        {
+            return Forbid();
+        }
+
+        var result = await api.GetAsync<BrigadeInspectionDetail>(
+            $"api/brigade-rating/inspections/{inspectionId}",
+            HttpContext.RequestAborted);
+        if (result.IsUnauthorized)
+        {
+            return Challenge();
+        }
+
+        if (!result.Ok || result.Data is null)
+        {
+            return NotFound();
+        }
+
+        return new JsonResult(result.Data, CrownApiClient.JsonOptions);
+    }
+
+    public async Task<IActionResult> OnGetVisitAsync(Guid visitId)
+    {
+        if (!CanAccess)
+        {
+            return Forbid();
+        }
+
+        var result = await api.GetAsync<SupervisorVisitDetail>(
+            $"api/brigade-rating/supervisor-summary/{visitId}",
+            HttpContext.RequestAborted);
+        if (result.IsUnauthorized)
+        {
+            return Challenge();
+        }
+
+        if (!result.Ok || result.Data is null)
+        {
+            return NotFound();
+        }
+
+        return new JsonResult(result.Data, CrownApiClient.JsonOptions);
+    }
+
+    public async Task<IActionResult> OnPostResolveInspectionRemarkAsync(
+        Guid remarkId,
+        bool isResolved,
+        string? period,
+        DateOnly? from,
+        DateOnly? to,
+        int? year,
+        int? month,
+        string? tab,
+        string? insp)
+    {
+        if (!CanAccess || !CanEnter)
+        {
+            return Forbid();
+        }
+
+        var result = await api.PatchAsync<BrigadeInspectionRemarkItem>(
+            $"api/brigade-rating/inspections/remarks/{remarkId}/resolved",
+            new SetRemarkResolvedRequest { IsResolved = isResolved },
+            HttpContext.RequestAborted);
+        if (result.IsUnauthorized)
+        {
+            return Challenge();
+        }
+
+        if (!result.Ok)
+        {
+            TempData["Warn"] = result.Error ?? "Не удалось обновить нарушение.";
+        }
+
+        return RedirectToPage(new { id = Id, period, from, to, year, month, tab = tab ?? "inspections", insp });
     }
 
     private async Task<IActionResult?> LoadHeaderAsync()

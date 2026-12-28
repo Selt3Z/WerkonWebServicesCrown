@@ -13,14 +13,11 @@
         <td>@(s.Workshop ?? "—")</td>
         <td>@s.SupervisorName</td>
         <td>
-            @if (s.ViolationCount == 0)
-            {
-                <span class="text-muted">без нарушений</span>
-            }
-            else
-            {
+            <button type="button"
+                    class="brigade-remarks-open brigade-click-badge"
+                    data-visit-id="@s.Id">
                 @s.ViolationCount
-            }
+            </button>
         </td>
         <td>@s.TotalStopHours.ToString("0.##")</td>
         <td>@s.TotalPenaltyHours.ToString("0.##")</td>

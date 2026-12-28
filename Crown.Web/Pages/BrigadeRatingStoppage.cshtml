@@ -454,11 +454,11 @@
     </div>
 
     @* ---------- Пункты акта / нарушения (общий редактор) ---------- *@
-    <div class="mb-3">
+    <div class="mb-3 entry-remarks">
         <div class="d-flex align-items-end justify-content-between gap-2 mb-2">
             <label class="form-label mb-0">
                 <span class="form-label-line">
-                    <span class="@Hid("stoppage")" data-mode="stoppage">Пункты по акту</span><span class="@Hid("inspection")" data-mode="inspection">Нарушения</span>
+                    <span>Нарушения</span>
                     <span class="crown-req @Hid("stoppage")" data-mode="stoppage">*</span>
                 </span>
             </label>
@@ -492,7 +492,7 @@
                                 <input type="hidden" class="catalog-picker-manual remark-ismanual" name="Input.Remarks[@i].IsManual"
                                        value="@(isManual ? "true" : "false")" />
                                 <textarea class="form-control catalog-picker-input remark-text" name="Input.Remarks[@i].Text"
-                                          rows="3" autocomplete="off" placeholder="Поиск или новый пункт…">@displayText</textarea>
+                                          rows="3" autocomplete="off" placeholder="Поиск или новое нарушение…">@displayText</textarea>
                             </div>
                         </div>
                         <div class="mb-2" style="grid-column: 1 / -1;">
@@ -875,7 +875,7 @@
                     <div class="catalog-picker remark-picker" data-catalog="act">
                         <input type="hidden" class="catalog-picker-id remark-act" name="Input.Remarks[${i}].ActItemId" value="" />
                         <input type="hidden" class="catalog-picker-manual remark-ismanual" name="Input.Remarks[${i}].IsManual" value="true" />
-                        <textarea class="form-control catalog-picker-input remark-text" name="Input.Remarks[${i}].Text" rows="3" autocomplete="off" placeholder="Поиск или новый пункт…"></textarea>
+                        <textarea class="form-control catalog-picker-input remark-text" name="Input.Remarks[${i}].Text" rows="3" autocomplete="off" placeholder="Поиск или новое нарушение…"></textarea>
                     </div>
                 </div>
                 <div class="mb-2" style="grid-column: 1 / -1;">
@@ -891,10 +891,7 @@
             </div>`;
         list.appendChild(row);
         wireRow(row);
-        if (shouldAutoResolveRemarks()) {
-            const cb = row.querySelector('.remark-resolved');
-            if (cb) cb.checked = true;
-        }
+        // Новая пустая строка всегда без «Устранено». Прошлая дата отмечает только уже существующие.
     }
 
     addBtn.addEventListener('click', addRow);
@@ -915,7 +912,7 @@
             return !!id || text !== '';
         });
         if (!hasRemark && mode !== 'inspection') {
-            return 'Добавьте хотя бы один пункт акта.';
+            return 'Добавьте хотя бы одно нарушение.';
         }
         if (mode === 'inspection' && $('checker-dept').value === ADD_CUSTOMER
             && $('checker-customer-name').value.trim() === '') {

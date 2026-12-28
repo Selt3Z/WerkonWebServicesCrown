@@ -102,7 +102,6 @@ else
 
     @if (tab == "stoppages")
     {
-        @Html.AntiForgeryToken()
         <section class="entity-panel">
             <div class="crown-table-wrap brigade-stoppages-period-wrap">
                 <table class="table crown-table">
@@ -115,7 +114,7 @@ else
                         <th>Стоп</th>
                         <th>Пуск</th>
                         <th>Часы</th>
-                        <th>Пункты</th>
+                        <th>Нарушения</th>
                         <th>Работа</th>
                     </tr>
                     </thead>
@@ -136,18 +135,6 @@ else
             </div>
         </section>
         <div class="infinite-scroll-sentinel" hidden></div>
-
-        <div class="brigade-remarks-overlay d-none" id="brigadeRemarksOverlay" hidden>
-            <div class="brigade-remarks-panel" role="dialog" aria-modal="true" aria-labelledby="brigadeRemarksModalLabel">
-                <div class="brigade-remarks-panel-head">
-                    <h2 class="section-title mb-0" id="brigadeRemarksModalLabel">Пункты акта</h2>
-                    <button type="button" class="btn btn-outline-secondary btn-sm" id="brigadeRemarksClose" aria-label="Закрыть">✕</button>
-                </div>
-                <p class="text-muted mb-2" id="brigadeRemarksMeta"></p>
-                <div id="brigadeRemarksList" class="brigade-remarks-list"></div>
-                <p class="text-danger d-none" id="brigadeRemarksError"></p>
-            </div>
-        </div>
     }
     else if (tab == "inspections")
     {
@@ -286,7 +273,7 @@ else
                         <th>Скважина</th>
                         <th>Цех</th>
                         <th>Супервайзер</th>
-                        <th>Нарушений</th>
+                        <th>Нарушения</th>
                         <th>Ост.ч</th>
                         <th>Штраф.ч</th>
                     </tr>
@@ -309,9 +296,16 @@ else
         </section>
         <div class="infinite-scroll-sentinel" hidden></div>
     }
+
+    @if (!string.IsNullOrEmpty(tab))
+    {
+        @Html.AntiForgeryToken()
+        <partial name="_BrigadeRemarksOverlay" />
+    }
 }
 
 @section Scripts {
+<script src="~/js/brigade-remarks-overlay.js" asp-append-version="true"></script>
 <script>
 (() => {
     const canEnter = @(Model.CanEnter ? "true" : "false");
@@ -329,39 +323,17 @@ else
         _ => "supervising"
     }));
     const brigadeId = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.Id.ToString()));
-    const overlay = document.getElementById('brigadeRemarksOverlay');
-    const list = document.getElementById('brigadeRemarksList');
-    const meta = document.getElementById('brigadeRemarksMeta');
-    const err = document.getElementById('brigadeRemarksError');
-    const antiforgery = document.querySelector('input[name="__RequestVerificationToken"]')?.value || '';
-
-    function openOverlay(el) {
-        el.classList.remove('d-none');
-        el.hidden = false;
-    }
-    function closeOverlay(el) {
-        el.classList.add('d-none');
-        el.hidden = true;
-    }
-    document.getElementById('brigadeRemarksClose')?.addEventListener('click', () => closeOverlay(overlay));
-    overlay?.addEventListener('click', (e) => { if (e.target === overlay) closeOverlay(overlay); });
 
     document.querySelector('[data-infinite-scroll]')?.addEventListener('click', (e) => {
-        const btn = e.target.closest('.brigade-remarks-open');
-        if (btn) {
-            e.stopPropagation();
-            openRemarks(btn.getAttribute('data-stoppage-id'));
-            return;
-        }
         const tr = e.target.closest('tr.crown-row-link');
         if (!tr || e.target.closest('button, a, input, select, label')) return;
         const href = tr.getAttribute('data-href');
         if (href) window.location.href = href;
     });
 
-    function resolveAction(remarkId, nextResolved) {
+    function resolveAction(handler, remarkId, nextResolved) {
         const q = new URLSearchParams({
-            handler: 'ResolveRemark',
+            handler,
             remarkId,
             isResolved: nextResolved ? 'true' : 'false',
             period: period || 'month',
@@ -375,58 +347,38 @@ else
         return `/brigade-rating/brigade/${brigadeId}?${q.toString()}`;
     }
 
-    async function openRemarks(id) {
-        if (!list || !overlay) return;
-        list.innerHTML = '<p class="text-muted">Загрузка…</p>';
-        err.classList.add('d-none');
-        meta.textContent = '';
-        openOverlay(overlay);
-        try {
-            const res = await fetch(`/brigade-rating/brigade/${brigadeId}?handler=Stoppage&stoppageId=${encodeURIComponent(id)}`);
-            if (!res.ok) throw new Error('load_failed');
-            const data = await res.json();
-            meta.textContent = `${data.brigadeName} · ${data.reportDate} · ${data.masterName}`;
-            if (!data.remarks?.length) {
-                list.innerHTML = '<p class="text-muted">Пунктов нет.</p>';
-                return;
-            }
-            list.innerHTML = '';
-            data.remarks.forEach((r, i) => {
-                const row = document.createElement('div');
-                row.className = 'brigade-remark-row';
-                const text = document.createElement('div');
-                text.className = 'brigade-remark-text';
-                const comment = r.comment && !r.isManual ? ` (${r.comment})` : '';
-                text.textContent = `${i + 1}. ${r.text}${comment}`;
-                row.appendChild(text);
-                if (canEnter) {
-                    const form = document.createElement('form');
-                    form.method = 'post';
-                    form.action = resolveAction(r.id, !r.isResolved);
-                    const token = document.createElement('input');
-                    token.type = 'hidden';
-                    token.name = '__RequestVerificationToken';
-                    token.value = antiforgery;
-                    form.appendChild(token);
-                    const toggle = document.createElement('button');
-                    toggle.type = 'submit';
-                    toggle.className = r.isResolved ? 'btn btn-sm btn-outline-success' : 'btn btn-sm btn-outline-warning';
-                    toggle.textContent = r.isResolved ? 'Устранено' : 'Не устранено';
-                    form.appendChild(toggle);
-                    row.appendChild(form);
-                } else {
-                    const badge = document.createElement('span');
-                    badge.className = r.isResolved ? 'badge bg-success' : 'badge bg-warning text-dark';
-                    badge.textContent = r.isResolved ? 'Устранено' : 'Не устранено';
-                    row.appendChild(badge);
-                }
-                list.appendChild(row);
-            });
-        } catch {
-            list.innerHTML = '';
-            err.textContent = 'Не удалось загрузить пункты.';
-            err.classList.remove('d-none');
-        }
+    if (tab === 'stoppages') {
+        window.CrownBrigadeRemarks.mount({
+            canEnter,
+            idAttr: 'data-stoppage-id',
+            loadUrl: (id) => `/brigade-rating/brigade/${brigadeId}?handler=Stoppage&stoppageId=${encodeURIComponent(id)}`,
+            resolveUrl: canEnter ? (remarkId, next) => resolveAction('ResolveRemark', remarkId, next) : null,
+            meta: (data) => `${data.brigadeName} · ${data.reportDate} · ${data.masterName}`,
+            items: (data) => data.remarks || []
+        });
+    } else if (tab === 'inspections' || tab === 'ppk') {
+        window.CrownBrigadeRemarks.mount({
+            canEnter,
+            idAttr: 'data-inspection-id',
+            loadUrl: (id) => `/brigade-rating/brigade/${brigadeId}?handler=Inspection&inspectionId=${encodeURIComponent(id)}`,
+            resolveUrl: canEnter ? (remarkId, next) => resolveAction('ResolveInspectionRemark', remarkId, next) : null,
+            meta: (data) => `${data.workshop || ''} №${data.brigadeNumber || ''} · ${data.reportDate} · ${data.masterName || ''}`.replace(/^\s+/, ''),
+            items: (data) => data.remarks || []
+        });
+    } else if (tab === 'supervisor') {
+        window.CrownBrigadeRemarks.mount({
+            canEnter: false,
+            idAttr: 'data-visit-id',
+            loadUrl: (id) => `/brigade-rating/brigade/${brigadeId}?handler=Visit&visitId=${encodeURIComponent(id)}`,
+            resolveUrl: null,
+            meta: (data) => `${data.brigadeName} · ${data.visitDate} · ${data.supervisorName}`,
+            items: (data) => (data.violations || []).map(v => ({
+                id: v.id,
+                text: v.violationTypeText,
+                comment: v.description,
+                isManual: v.isManual
+            }))
+        });
     }
 })();
 </script>

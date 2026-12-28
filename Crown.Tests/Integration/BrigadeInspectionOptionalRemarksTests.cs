@@ -137,6 +137,28 @@ public sealed class BrigadeInspectionOptionalRemarksTests : IClassFixture<CrownA
         Assert.Equal(2, rank.ClaimCount);
         Assert.Equal(1, rank.ResolvedClaimCount);
         Assert.Equal(1, rank.UnresolvedClaimCount);
+
+        var page = await client.GetFromJsonAsync<BrigadeInspectionsPageResponse>(
+            $"/api/brigade-rating/inspections?kind=Pdk&from=2000-01-01&to=2099-12-31&brigadeUserId={brigadeId}",
+            Json);
+        Assert.NotNull(page);
+        var row = Assert.Single(page.Items);
+        Assert.Equal(2, row.RemarkCount);
+        Assert.Equal(1, row.UnresolvedRemarkCount);
+
+        var open = Assert.Single(created.Remarks, r => !r.IsResolved);
+        var patch = await client.PatchAsJsonAsync(
+            $"/api/brigade-rating/inspections/remarks/{open.Id}/resolved",
+            new SetRemarkResolvedRequest { IsResolved = true },
+            Json);
+        Assert.Equal(HttpStatusCode.OK, patch.StatusCode);
+
+        var after = await client.GetFromJsonAsync<BrigadeInspectionDetailResponse>(
+            $"/api/brigade-rating/inspections/{created.Id}",
+            Json);
+        Assert.NotNull(after);
+        Assert.Equal(0, after.UnresolvedRemarkCount);
+        Assert.All(after.Remarks, r => Assert.True(r.IsResolved));
     }
 
     private HttpClient CreateCookieClient() =>

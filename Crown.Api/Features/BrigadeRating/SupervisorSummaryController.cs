@@ -135,6 +135,8 @@ public sealed class SupervisorSummaryController(
     public async Task<IActionResult> ExportXlsx(
         [FromQuery] DateOnly? from = null,
         [FromQuery] DateOnly? to = null,
+        [FromQuery] Guid? brigadeUserId = null,
+        [FromQuery] string? workshop = null,
         CancellationToken cancellationToken = default)
     {
         if (!await CanViewAsync())
@@ -143,9 +145,21 @@ public sealed class SupervisorSummaryController(
         }
 
         var (start, end) = ResolveFromTo(from, to);
-        var rows = await db.SupervisorVisits.AsNoTracking()
+        var exportQuery = db.SupervisorVisits.AsNoTracking()
             .Include(x => x.Violations)
-            .Where(x => x.VisitDate >= start && x.VisitDate <= end)
+            .Where(x => x.VisitDate >= start && x.VisitDate <= end);
+        if (brigadeUserId is Guid bid && bid != Guid.Empty)
+        {
+            exportQuery = exportQuery.Where(x => x.BrigadeUserId == bid);
+        }
+
+        var workshopIds = await BrigadeListWorkshopFilter.BrigadeIdsAsync(db, workshop, cancellationToken);
+        if (workshopIds is not null)
+        {
+            exportQuery = exportQuery.Where(x => workshopIds.Contains(x.BrigadeUserId));
+        }
+
+        var rows = await exportQuery
             .OrderBy(x => x.VisitDate)
             .ThenBy(x => x.BrigadeName)
             .ThenBy(x => x.WellNumber)
@@ -198,6 +212,7 @@ public sealed class SupervisorSummaryController(
         [FromQuery] int? year = null,
         [FromQuery] int? month = null,
         [FromQuery] Guid? brigadeUserId = null,
+        [FromQuery] string? workshop = null,
         [FromQuery] int? skip = null,
         [FromQuery] int? take = null,
         CancellationToken cancellationToken = default)
@@ -220,6 +235,12 @@ public sealed class SupervisorSummaryController(
         if (brigadeUserId is Guid bid && bid != Guid.Empty)
         {
             query = query.Where(x => x.BrigadeUserId == bid);
+        }
+
+        var workshopIds = await BrigadeListWorkshopFilter.BrigadeIdsAsync(db, workshop, cancellationToken);
+        if (workshopIds is not null)
+        {
+            query = query.Where(x => workshopIds.Contains(x.BrigadeUserId));
         }
 
         var rows = await query

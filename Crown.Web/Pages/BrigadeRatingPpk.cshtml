@@ -1,5 +1,6 @@
 @page "/brigade-rating/ppk"
 @model BrigadeRatingPpkModel
+@Html.AntiForgeryToken()
 @{
     ViewData["Title"] = "ППК";
     var exportHref = UiHelpers.BuildUrl(
@@ -10,7 +11,8 @@
         ("to", Model.Period == "custom" ? Model.To?.ToString("yyyy-MM-dd") : null),
         ("year", Model.Period is "month" or "year" ? Model.Year?.ToString() : null),
         ("month", Model.Period == "month" ? Model.Month?.ToString() : null),
-        ("brigadeUserId", Model.BrigadeUserId?.ToString()));
+        ("brigadeUserId", Model.BrigadeUserId?.ToString()),
+        ("workshop", Model.Workshop));
     var moreUrl = UiHelpers.BuildUrl(
         "/brigade-rating/ppk",
         ("handler", "More"),
@@ -19,13 +21,14 @@
         ("to", Model.Period == "custom" ? Model.To?.ToString("yyyy-MM-dd") : null),
         ("year", Model.Period is "month" or "year" ? Model.Year?.ToString() : null),
         ("month", Model.Period == "month" ? Model.Month?.ToString() : null),
-        ("brigadeUserId", Model.BrigadeUserId?.ToString()));
+        ("brigadeUserId", Model.BrigadeUserId?.ToString()),
+        ("workshop", Model.Workshop));
 }
 
 <div class="crown-page-head">
     <h1 class="section-title">ППК</h1>
     <div class="crown-page-head-actions">
-        <partial name="_BrigadeRatingSectionTabs" model='("ppk", Model.Period, Model.From, Model.To, Model.Year, Model.Month)' />
+        <partial name="_BrigadeRatingSectionTabs" model='("ppk", Model.Period, Model.From, Model.To, Model.Year, Model.Month, Model.Workshop, Model.BrigadeUserId)' />
         @if (Model.CanEnter)
         {
             <a class="btn btn-outline-primary btn-sm" href="/brigade-rating/ppk/import" title="xlsx с сопоставлением столбцов">Импорт</a>
@@ -47,7 +50,7 @@
         <a class="btn btn-sm @(Model.Period == "month" ? "btn-primary" : "btn-outline-secondary")" href="@Model.PeriodUrl("month")">Месяц</a>
         <a class="btn btn-sm @(Model.Period == "year" ? "btn-primary" : "btn-outline-secondary")" href="@Model.PeriodUrl("year")">Год</a>
         <a class="btn btn-sm @(Model.Period == "custom" ? "btn-primary" : "btn-outline-secondary")"
-           href="@UiHelpers.BuildUrl("/brigade-rating/ppk", ("period", "custom"), ("from", Model.From?.ToString("yyyy-MM-dd")), ("to", Model.To?.ToString("yyyy-MM-dd")), ("brigadeUserId", Model.BrigadeUserId?.ToString()))">Период</a>
+           href="@UiHelpers.BuildUrl("/brigade-rating/ppk", ("period", "custom"), ("from", Model.From?.ToString("yyyy-MM-dd")), ("to", Model.To?.ToString("yyyy-MM-dd")), ("brigadeUserId", Model.BrigadeUserId?.ToString()), ("workshop", Model.Workshop))">Период</a>
     </div>
 
     @if (Model.Period == "month")
@@ -57,6 +60,10 @@
             @if (Model.BrigadeUserId is Guid bid)
             {
                 <input type="hidden" name="brigadeUserId" value="@bid" />
+            }
+            @if (!string.IsNullOrWhiteSpace(Model.Workshop))
+            {
+                <input type="hidden" name="workshop" value="@Model.Workshop" />
             }
             <div class="filter-field filter-field-inline">
                 <label class="form-label" for="ppk-month">Месяц</label>
@@ -86,6 +93,10 @@
             {
                 <input type="hidden" name="brigadeUserId" value="@bid" />
             }
+            @if (!string.IsNullOrWhiteSpace(Model.Workshop))
+            {
+                <input type="hidden" name="workshop" value="@Model.Workshop" />
+            }
             <div class="filter-field filter-field-inline">
                 <label class="form-label" for="ppk-year">Год</label>
                 <select id="ppk-year" class="form-select" name="year" onchange="this.form.requestSubmit()">
@@ -105,6 +116,10 @@
             {
                 <input type="hidden" name="brigadeUserId" value="@bid" />
             }
+            @if (!string.IsNullOrWhiteSpace(Model.Workshop))
+            {
+                <input type="hidden" name="workshop" value="@Model.Workshop" />
+            }
             <div class="filter-field filter-field-inline">
                 <label class="form-label" for="ppk-from">С</label>
                 <input id="ppk-from" class="form-control" type="date" name="from" value="@Model.From?.ToString("yyyy-MM-dd")" />
@@ -118,13 +133,7 @@
     }
 </div>
 
-@if (Model.BrigadeUserId is not null)
-{
-    <div class="list-filters mb-3">
-        <span class="text-muted">Бригада: @(string.IsNullOrWhiteSpace(Model.BrigadeFilterName) ? Model.BrigadeUserId.ToString() : Model.BrigadeFilterName)</span>
-        <a class="btn btn-sm btn-outline-secondary" href="@Model.ClearBrigadeUrl">Все бригады</a>
-    </div>
-}
+<partial name="_BrigadeRatingWorkshopBrigadeFilters" model="Model.WorkshopBrigadeFilters" />
 
 @if (!string.IsNullOrEmpty(Model.Error))
 {
@@ -169,14 +178,51 @@
 </section>
 <div class="infinite-scroll-sentinel" hidden></div>
 
+<partial name="_BrigadeRemarksOverlay" />
+
 @section Scripts {
+<script src="~/js/brigade-remarks-overlay.js" asp-append-version="true"></script>
 <script>
 (() => {
+    const canEnter = @(Model.CanEnter ? "true" : "false");
+    const period = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.Period));
+    const from = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.From?.ToString("yyyy-MM-dd")));
+    const to = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.To?.ToString("yyyy-MM-dd")));
+    const year = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.Year?.ToString()));
+    const month = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.Month?.ToString()));
+    const brigadeUserId = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.BrigadeUserId?.ToString()));
+    const workshop = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.Workshop));
+
     document.querySelector('[data-infinite-scroll]')?.addEventListener('click', (e) => {
         const tr = e.target.closest('tr.crown-row-link');
         if (!tr || e.target.closest('button, a, input, select, label')) return;
         const href = tr.getAttribute('data-href');
         if (href) window.location.href = href;
+    });
+
+    function resolveAction(remarkId, nextResolved) {
+        const q = new URLSearchParams({
+            handler: 'ResolveRemark',
+            remarkId,
+            isResolved: nextResolved ? 'true' : 'false',
+            period: period || 'month'
+        });
+        if (from) q.set('from', from);
+        if (to) q.set('to', to);
+        if (year) q.set('year', year);
+        if (month) q.set('month', month);
+        if (brigadeUserId) q.set('brigadeUserId', brigadeUserId);
+        if (workshop) q.set('workshop', workshop);
+        return `/brigade-rating/ppk?${q.toString()}`;
+    }
+
+    window.CrownBrigadeRemarks.mount({
+        canEnter,
+        idAttr: 'data-inspection-id',
+        loadUrl: (id) => `/brigade-rating/ppk?handler=Inspection&id=${encodeURIComponent(id)}`,
+        resolveUrl: canEnter ? resolveAction : null,
+        meta: (data) => `${data.workshop || ''} №${data.brigadeNumber || ''} · ${data.reportDate} · ${data.masterName || ''}`.replace(/^\s+/, ''),
+        items: (data) => data.remarks || []
     });
 })();
 </script>

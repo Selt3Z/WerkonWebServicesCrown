@@ -45,6 +45,21 @@ public sealed class SaveStoppageActItemRequest
     public int SortOrder { get; set; }
 }
 
+/// <summary>Слить несколько пунктов справочника в один с новым текстом.</summary>
+public sealed class MergeStoppageActItemsRequest
+{
+    public List<Guid> Ids { get; set; } = [];
+    public string Text { get; set; } = string.Empty;
+}
+
+public sealed class MergeStoppageActItemsResponse
+{
+    public Guid Id { get; set; }
+    public string Text { get; set; } = string.Empty;
+    public int MergedCount { get; set; }
+    public int UsageUpdated { get; set; }
+}
+
 public sealed class StoppageWorkItemResponse
 {
     public Guid Id { get; set; }

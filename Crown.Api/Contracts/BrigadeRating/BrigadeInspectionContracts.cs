@@ -62,6 +62,9 @@ public class BrigadeInspectionListItemResponse
 
     public int RemarkCount { get; set; }
 
+    /// <summary>Сколько нарушений ещё не устранено — для бейджа в списке, как у остановок.</summary>
+    public int UnresolvedRemarkCount { get; set; }
+
     /// <summary>Тексты нарушений по порядку (с комментарием справочника в скобках).</summary>
     public List<string> RemarkTexts { get; set; } = [];
 }

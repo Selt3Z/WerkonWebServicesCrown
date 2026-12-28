@@ -69,15 +69,23 @@
 
 <p class="text-muted small mb-2">Всего: @Model.Total · страница @Model.PageIndex / @Model.TotalPages</p>
 
+<div class="list-filters mb-3">
+    <button type="button" class="btn btn-outline-primary btn-sm" id="act-merge-open" disabled>Объединить выбранные</button>
+    <span class="text-muted small" id="act-merge-hint">Отметьте несколько дублей галочками.</span>
+</div>
+
 <section class="entity-panel">
     @* Десктоп: таблица без «Статус». Мобилка: карточки — иначе Текст схлопывается. *@
     <div class="crown-table-wrap schedule-desktop-table">
         <table class="table crown-table act-items-table">
             <thead>
             <tr>
+                <th style="width:2.8rem;">
+                    <input class="form-check-input" type="checkbox" id="act-merge-all-table" aria-label="Выбрать все на странице" />
+                </th>
                 <th style="width:3.5rem;">№</th>
                 <th>Текст</th>
-                <th style="width:4.5rem;" title="Использований в остановках и проверках">Исп.</th>
+                <th style="width:4.5rem;" title="Использований в остановках, проверках и сводке СВ">Исп.</th>
                 <th style="width:14rem;"></th>
             </tr>
             </thead>
@@ -85,6 +93,10 @@
             @foreach (var item in Model.Items)
             {
                 <tr class="@(!item.IsActive ? "text-muted" : null)">
+                    <td>
+                        <input class="form-check-input act-merge-check" type="checkbox"
+                               value="@item.Id" data-text="@item.Text" aria-label="Выбрать для объединения" />
+                    </td>
                     <td>@item.SortOrder</td>
                     <td>
                         <form method="post" asp-page-handler="Save" id="act-save-@item.Id" class="crown-op-form">
@@ -117,7 +129,7 @@
             }
             @if (Model.Items.Count == 0)
             {
-                <tr><td colspan="4" class="text-muted text-center">@(string.IsNullOrWhiteSpace(q) ? "Пока пусто — добавьте типовые пункты сверху." : "Ничего не найдено.")</td></tr>
+                <tr><td colspan="5" class="text-muted text-center">@(string.IsNullOrWhiteSpace(q) ? "Пока пусто — добавьте типовые пункты сверху." : "Ничего не найдено.")</td></tr>
             }
             </tbody>
         </table>
@@ -134,7 +146,11 @@
             {
                 <div class="schedule-card act-item-card @(!item.IsActive ? "text-muted" : null)">
                     <div class="schedule-card-header">
-                        <span class="schedule-card-time">№ @item.SortOrder</span>
+                        <label class="form-check mb-0">
+                            <input class="form-check-input act-merge-check" type="checkbox"
+                                   value="@item.Id" data-text="@item.Text" />
+                            <span class="schedule-card-time">№ @item.SortOrder</span>
+                        </label>
                         @if (item.UsageCount is > 0)
                         {
                             <button type="button" class="btn btn-link btn-sm p-0 act-usage-open" data-id="@item.Id" data-text="@item.Text">исп. @item.UsageCount</button>
@@ -179,6 +195,30 @@
     </nav>
 }
 
+<div class="brigade-remarks-overlay d-none" id="actMergeOverlay" hidden>
+    <div class="brigade-remarks-panel" role="dialog" aria-modal="true" aria-labelledby="actMergeTitle">
+        <div class="brigade-remarks-panel-head">
+            <h2 class="section-title mb-0" id="actMergeTitle">Объединить пункты</h2>
+            <button type="button" class="btn btn-outline-secondary btn-sm" id="actMergeClose" aria-label="Закрыть">✕</button>
+        </div>
+        <p class="text-muted mb-2">Старые пункты пропадут из справочника, использования перейдут на новое имя.</p>
+        <ul class="mb-2" id="actMergeList"></ul>
+        <form method="post" asp-page-handler="Merge" id="act-merge-form">
+            <input type="hidden" name="Q" value="@q" />
+            <input type="hidden" name="p" value="@Model.PageIndex" />
+            <div id="actMergeIds"></div>
+            <div class="mb-2">
+                <label class="form-label" for="act-merge-text">Новое имя</label>
+                <input id="act-merge-text" class="form-control" name="MergeText" maxlength="500" required />
+            </div>
+            <button type="submit" class="btn btn-primary btn-sm"
+                    data-confirm="Объединить выбранные пункты? Использования в остановках, проверках и сводке СВ получат новое имя.">
+                Объединить
+            </button>
+        </form>
+    </div>
+</div>
+
 <div class="brigade-remarks-overlay d-none" id="actUsageOverlay" hidden>
     <div class="brigade-remarks-panel act-usage-panel" role="dialog" aria-modal="true" aria-labelledby="actUsageTitle">
         <div class="brigade-remarks-panel-head">
@@ -207,6 +247,88 @@
 @section Scripts {
 <script>
 (() => {
+    const checks = () => [...document.querySelectorAll('.act-merge-check')];
+    const openBtn = document.getElementById('act-merge-open');
+    const hint = document.getElementById('act-merge-hint');
+    const overlay = document.getElementById('actMergeOverlay');
+    const list = document.getElementById('actMergeList');
+    const idsBox = document.getElementById('actMergeIds');
+    const textInput = document.getElementById('act-merge-text');
+    const allBoxes = [...document.querySelectorAll('#act-merge-all-table')];
+    if (!openBtn || !overlay || !list || !idsBox || !textInput) return;
+
+    function selected() {
+        const seen = new Set();
+        return checks().filter(cb => {
+            if (!cb.checked || seen.has(cb.value)) return false;
+            seen.add(cb.value);
+            return true;
+        });
+    }
+    function uniqueIds() {
+        return [...new Set(checks().map(cb => cb.value))];
+    }
+    function setIdChecked(id, on) {
+        checks().filter(cb => cb.value === id).forEach(cb => { cb.checked = on; });
+    }
+    function sync() {
+        const n = selected().length;
+        const total = uniqueIds().length;
+        openBtn.disabled = n < 2;
+        if (hint) hint.textContent = n < 2 ? 'Отметьте несколько дублей галочками.' : `Выбрано: ${n}`;
+        allBoxes.forEach(box => {
+            box.checked = total > 0 && n === total;
+            box.indeterminate = n > 0 && n < total;
+        });
+    }
+    function close() {
+        overlay.classList.add('d-none');
+        overlay.hidden = true;
+    }
+    function open() {
+        overlay.classList.remove('d-none');
+        overlay.hidden = false;
+    }
+    document.addEventListener('change', (e) => {
+        const t = e.target;
+        if (t?.classList?.contains('act-merge-check')) {
+            setIdChecked(t.value, t.checked);
+            sync();
+        }
+    });
+    allBoxes.forEach(box => {
+        box.addEventListener('change', () => {
+            uniqueIds().forEach(id => setIdChecked(id, box.checked));
+            sync();
+        });
+    });
+    document.getElementById('actMergeClose')?.addEventListener('click', close);
+    overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
+    openBtn.addEventListener('click', () => {
+        const rows = selected();
+        if (rows.length < 2) return;
+        list.replaceChildren();
+        idsBox.replaceChildren();
+        rows.forEach(cb => {
+            const li = document.createElement('li');
+            li.textContent = cb.getAttribute('data-text') || '';
+            list.appendChild(li);
+            const hidden = document.createElement('input');
+            hidden.type = 'hidden';
+            hidden.name = 'MergeIds';
+            hidden.value = cb.value;
+            idsBox.appendChild(hidden);
+        });
+        textInput.value = rows[0].getAttribute('data-text') || '';
+        open();
+        textInput.focus();
+        textInput.select();
+    });
+    sync();
+})();
+</script>
+<script>
+(() => {
     const overlay = document.getElementById('actUsageOverlay');
     const body = document.getElementById('actUsageBody');
     const meta = document.getElementById('actUsageMeta');
@@ -232,6 +354,9 @@
     function href(row) {
         if (row.source === 'inspection') {
             return `/brigade-rating/stoppage?inspectionId=${encodeURIComponent(row.recordId)}`;
+        }
+        if (row.source === 'supervisor') {
+            return `/brigade-rating/supervisor-summary/edit/${encodeURIComponent(row.recordId)}`;
         }
         return `/brigade-rating/stoppage/${encodeURIComponent(row.recordId)}`;
     }

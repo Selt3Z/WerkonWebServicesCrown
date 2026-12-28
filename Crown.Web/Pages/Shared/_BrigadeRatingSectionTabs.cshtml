@@ -1,4 +1,4 @@
-@model (string Active, string Period, DateOnly? From, DateOnly? To, int? Year, int? Month)
+@model (string Active, string Period, DateOnly? From, DateOnly? To, int? Year, int? Month, string? Workshop, Guid? BrigadeUserId)
 @{
     // Те же кнопки, что в шапке «Рейтинг бригад»: outline-sm, без list-filters.
     string UrlFor(string path) => UiHelpers.BuildUrl(
@@ -7,7 +7,9 @@
         ("from", Model.Period == "custom" ? Model.From?.ToString("yyyy-MM-dd") : null),
         ("to", Model.Period == "custom" ? Model.To?.ToString("yyyy-MM-dd") : null),
         ("year", Model.Period is "month" or "year" ? Model.Year?.ToString() : null),
-        ("month", Model.Period == "month" ? Model.Month?.ToString() : null));
+        ("month", Model.Period == "month" ? Model.Month?.ToString() : null),
+        ("workshop", Model.Workshop),
+        ("brigadeUserId", Model.BrigadeUserId?.ToString()));
 }
 <a class="btn btn-outline-secondary btn-sm"
    href="@UrlFor("/brigade-rating/inspections/supervising")"
