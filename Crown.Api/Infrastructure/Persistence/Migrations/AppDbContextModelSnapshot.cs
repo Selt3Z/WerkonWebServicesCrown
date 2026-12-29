@@ -916,6 +916,10 @@ namespace Crown.Api.Infrastructure.Persistence.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<string>("TabNumber")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
                     b.HasKey("Id");
 
                     b.HasIndex("FullName");
@@ -1411,6 +1415,74 @@ namespace Crown.Api.Infrastructure.Persistence.Migrations
                     b.ToTable("SupervisorVisits");
                 });
 
+            modelBuilder.Entity("Crown.Domain.Entities.TimesheetMark", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)");
+
+                    b.Property<Guid>("PersonId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("UpdatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateOnly>("WorkDate")
+                        .HasColumnType("date");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PersonId", "WorkDate")
+                        .IsUnique();
+
+                    b.ToTable("TimesheetMarks");
+                });
+
+            modelBuilder.Entity("Crown.Domain.Entities.TimesheetMarkChange", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("ChangedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("ChangedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Comment")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("NewCode")
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)");
+
+                    b.Property<string>("OldCode")
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)");
+
+                    b.Property<Guid>("PersonId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateOnly>("WorkDate")
+                        .HasColumnType("date");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PersonId", "WorkDate");
+
+                    b.ToTable("TimesheetMarkChanges");
+                });
+
             modelBuilder.Entity("Crown.Domain.Entities.UserExecutorAccess", b =>
                 {
                     b.Property<Guid>("UserId")
@@ -1790,12 +1862,22 @@ namespace Crown.Api.Infrastructure.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasDefaultValue(false);
 
+                    b.Property<bool>("CanFillTimesheet")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
                     b.Property<bool>("CanManageAllPersonnel")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("boolean")
                         .HasDefaultValue(false);
 
                     b.Property<bool>("CanManageEquipment")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
+                    b.Property<bool>("CanManageTimesheets")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("boolean")
                         .HasDefaultValue(false);
@@ -2504,6 +2586,24 @@ namespace Crown.Api.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("Crown.Domain.Entities.SupervisorVisit", b =>
                 {
                     b.Navigation("Violations");
+                });
+
+            modelBuilder.Entity("Crown.Domain.Entities.TimesheetMark", b =>
+                {
+                    b.HasOne("Crown.Domain.Entities.PersonnelPerson", null)
+                        .WithMany()
+                        .HasForeignKey("PersonId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Crown.Domain.Entities.TimesheetMarkChange", b =>
+                {
+                    b.HasOne("Crown.Domain.Entities.PersonnelPerson", null)
+                        .WithMany()
+                        .HasForeignKey("PersonId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Crown.Domain.Entities.WarehousePart", b =>

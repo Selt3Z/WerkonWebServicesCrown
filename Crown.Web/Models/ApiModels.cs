@@ -55,6 +55,8 @@ public sealed class CurrentUserResponse
     public bool CanViewSummary { get; set; }
     public bool CanViewAllRequests { get; set; }
     public bool CanManageAllPersonnel { get; set; }
+    public bool CanFillTimesheet { get; set; }
+    public bool CanManageTimesheets { get; set; }
     public bool CanViewBrigadeRating { get; set; }
     public bool CanOperateBrigadeRating { get; set; }
     public bool DocumentationEnabled { get; set; }
@@ -635,6 +637,8 @@ public sealed class DepartmentPermissionUser
     public bool CanViewSummary { get; set; }
     public bool CanViewAllRequests { get; set; }
     public bool CanManageAllPersonnel { get; set; }
+    public bool CanFillTimesheet { get; set; }
+    public bool CanManageTimesheets { get; set; }
     public bool CanViewBrigadeRating { get; set; }
     public bool CanOperateBrigadeRating { get; set; }
     public bool DocumentationEnabled { get; set; }
@@ -657,6 +661,8 @@ public sealed class DepartmentPermissionUserToggle
     public bool CanViewSummary { get; set; }
     public bool CanViewAllRequests { get; set; }
     public bool CanManageAllPersonnel { get; set; }
+    public bool CanFillTimesheet { get; set; }
+    public bool CanManageTimesheets { get; set; }
     public bool CanViewBrigadeRating { get; set; }
     public bool CanOperateBrigadeRating { get; set; }
     public bool DocumentationEnabled { get; set; }
@@ -761,6 +767,7 @@ public sealed class PersonnelPerson
     public string OwnerDisplayName { get; set; } = string.Empty;
     public string FullName { get; set; } = string.Empty;
     public string? Position { get; set; }
+    public string? TabNumber { get; set; }
     public bool IsActive { get; set; }
 }
 
@@ -769,7 +776,63 @@ public sealed class SavePersonnelPersonRequest
     public Guid? OwnerUserId { get; set; }
     public string FullName { get; set; } = string.Empty;
     public string? Position { get; set; }
+    public string? TabNumber { get; set; }
     public bool IsActive { get; set; } = true;
+}
+
+public sealed class TimesheetMonth
+{
+    public Guid OwnerUserId { get; set; }
+    public int Year { get; set; }
+    public int Month { get; set; }
+    public bool CanEditFreely { get; set; }
+    public int CommentMinLength { get; set; }
+    public List<TimesheetPersonRow> People { get; set; } = [];
+    public List<TimesheetChangeRow> Changes { get; set; } = [];
+}
+
+public sealed class TimesheetPersonRow
+{
+    public Guid Id { get; set; }
+    public string FullName { get; set; } = string.Empty;
+    public string? Position { get; set; }
+    public string? TabNumber { get; set; }
+    public bool HasNorm { get; set; }
+    public List<TimesheetDayMark> Days { get; set; } = [];
+}
+
+public sealed class TimesheetDayMark
+{
+    public int Day { get; set; }
+    public string Code { get; set; } = string.Empty;
+}
+
+public sealed class TimesheetChangeRow
+{
+    public Guid PersonId { get; set; }
+    public string FullName { get; set; } = string.Empty;
+    public DateOnly WorkDate { get; set; }
+    public string? OldCode { get; set; }
+    public string? NewCode { get; set; }
+    public string? Comment { get; set; }
+    public string ChangedBy { get; set; } = string.Empty;
+    public DateTime ChangedAtUtc { get; set; }
+}
+
+public sealed class SaveTimesheetRequest
+{
+    public Guid? OwnerUserId { get; set; }
+    public int Year { get; set; }
+    public int Month { get; set; }
+    public List<SaveTimesheetMark> Marks { get; set; } = [];
+}
+
+public sealed class SaveTimesheetMark
+{
+    public Guid PersonId { get; set; }
+    public int Day { get; set; }
+    public string? Code { get; set; }
+    public string? Comment { get; set; }
 }
 
 public sealed class StoppageRemarkItem

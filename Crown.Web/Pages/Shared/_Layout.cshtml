@@ -34,6 +34,9 @@
         || User.FindFirst(CrownAuthHandler.CanViewBrigadeRatingClaim)?.Value == "1";
     var canViewDocumentation = isStaff
         || User.FindFirst(CrownAuthHandler.DocumentationEnabledClaim)?.Value == "1";
+    var canViewTimesheet = isStaff
+        || User.FindFirst(CrownAuthHandler.CanFillTimesheetClaim)?.Value == "1"
+        || User.FindFirst(CrownAuthHandler.CanManageTimesheetsClaim)?.Value == "1";
     var displayName = User.FindFirst(CrownAuthHandler.DisplayNameClaim)?.Value ?? string.Empty;
     var role = User.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value;
     var theme = Context.Request.Cookies[Crown.Web.Pages.SettingsModel.ThemeCookieName];
@@ -166,6 +169,15 @@
                         <span class="nav-menu-text">Персонал</span>
                     </a>
                 </div>
+                @if (canViewTimesheet)
+                {
+                <div class="nav-item">
+                    <a class="nav-link @Active("/timesheet")" href="/timesheet">
+                        <span class="bi bi-table-nav-menu nav-menu-icon" aria-hidden="true"></span>
+                        <span class="nav-menu-text">Табель</span>
+                    </a>
+                </div>
+                }
                 @if (canViewSummary)
                 {
                     <div class="nav-item">

@@ -85,7 +85,7 @@
                     <input class="form-check-input" type="checkbox" asp-for="Input.DispatcherCanHardDelete" id="dispatcherCanHardDelete" />
                     <label class="form-check-label" for="dispatcherCanHardDelete" asp-for="Input.DispatcherCanHardDelete">Диспетчер может удалять записи безвозвратно</label>
                 </div>
-                <div class="form-text">Без галочки hard-delete только у администратора.</div>
+                <div class="form-text">Без галочки удалять может только администратор.</div>
             </div>
         </section>
 
@@ -132,7 +132,7 @@
             <div class="settings-field">
                 <label class="form-label" asp-for="Input.RequestIgnoreCheckIntervalMinutes">Интервал проверки, минут</label>
                 <input class="form-control" type="number" min="1" max="60" asp-for="Input.RequestIgnoreCheckIntervalMinutes" />
-                <div class="form-text">Как часто сервер смотрит заявки без внимания. По умолчанию 5.</div>
+                <div class="form-text">Как часто сервер смотрит заявки без внимания.</div>
             </div>
 
             <div class="settings-field settings-field-check" id="brand-logo-field">

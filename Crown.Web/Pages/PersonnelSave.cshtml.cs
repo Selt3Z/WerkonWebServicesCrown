@@ -67,6 +67,7 @@ public sealed class PersonnelSaveModel(CrownApiClient api) : PageModel
                 OwnerUserId = person.Data.OwnerUserId,
                 FullName = person.Data.FullName,
                 Position = person.Data.Position,
+                TabNumber = person.Data.TabNumber,
                 IsActive = person.Data.IsActive
             };
         }

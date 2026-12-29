@@ -330,6 +330,8 @@ public sealed class AccessAndFilterTests
         CanViewSummary = u.CanViewSummary,
         CanViewAllRequests = u.CanViewAllRequests,
         CanManageAllPersonnel = u.CanManageAllPersonnel,
+        CanFillTimesheet = u.CanFillTimesheet,
+        CanManageTimesheets = u.CanManageTimesheets,
         CanViewBrigadeRating = u.CanViewBrigadeRating,
         CanOperateBrigadeRating = u.CanOperateBrigadeRating,
         DocumentationEnabled = u.DocumentationEnabled

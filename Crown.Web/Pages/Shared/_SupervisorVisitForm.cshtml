@@ -86,7 +86,7 @@
         <span class="form-label mb-0">Нарушения <span class="text-muted fw-normal text-lowercase">необязательно</span></span>
         <div class="d-flex gap-2">
             <a class="btn btn-outline-secondary btn-sm" href="/brigade-rating/act-items">Справочник</a>
-            <button type="button" class="btn btn-outline-secondary btn-sm" id="add-violation-row">+ нарушение</button>
+            <button type="button" class="btn btn-outline-secondary btn-sm add-violation-btn" id="add-violation-row">+ нарушение</button>
         </div>
     </div>
 
@@ -172,7 +172,7 @@
         }
     </div>
 
-    <div class="crown-form-actions">
+    <div class="crown-form-actions entry-form-actions">
         <button type="submit" class="btn btn-save btn-lg">СОХРАНИТЬ</button>
         <a class="btn btn-outline-secondary btn-lg" href="@Model.CancelUrl">Отмена</a>
         @if (Model.IsEdit)
@@ -181,5 +181,6 @@
                     class="btn btn-outline-danger btn-lg"
                     data-confirm="Удалить этот визит безвозвратно?">Удалить</button>
         }
+        <button type="button" class="btn btn-outline-secondary btn-sm add-violation-btn ms-auto">+ нарушение</button>
     </div>
 </form>

@@ -38,6 +38,12 @@ public sealed class ApplicationUser : IdentityUser<Guid>
     /// <summary>Добавлять, править и удалять персонал любого подразделения и бригады.</summary>
     public bool CanManageAllPersonnel { get; set; }
 
+    /// <summary>Табель своего списка: мастер бригады. Роль обычно «Подразделение».</summary>
+    public bool CanFillTimesheet { get; set; }
+
+    /// <summary>Табель распорядителя работ: все списки, правки без комментария.</summary>
+    public bool CanManageTimesheets { get; set; }
+
     /// <summary>
     /// Рейтинг бригад: доступ к разделу + фигурант рейтинга
     /// (подразделение = бригада).

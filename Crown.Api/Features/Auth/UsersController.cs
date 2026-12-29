@@ -428,6 +428,8 @@ public sealed class UsersController : ControllerBase
         user.CanViewSummary = peers.All(x => x.CanViewSummary);
         user.CanViewAllRequests = peers.All(x => x.CanViewAllRequests);
         user.CanManageAllPersonnel = peers.All(x => x.CanManageAllPersonnel);
+        user.CanFillTimesheet = peers.All(x => x.CanFillTimesheet);
+        user.CanManageTimesheets = peers.All(x => x.CanManageTimesheets);
         user.CanViewBrigadeRating = peers.All(x => x.CanViewBrigadeRating);
         user.CanOperateBrigadeRating = peers.All(x => x.CanOperateBrigadeRating);
         user.DocumentationEnabled = peers.All(x => x.DocumentationEnabled);

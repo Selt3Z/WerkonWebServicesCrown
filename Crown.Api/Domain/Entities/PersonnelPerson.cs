@@ -14,6 +14,9 @@ public sealed class PersonnelPerson
 
     public string? Position { get; set; }
 
+    /// <summary>Табельный номер. Необязателен: однофамильцев различают по нему, когда номер известен.</summary>
+    public string? TabNumber { get; set; }
+
     public bool IsActive { get; set; } = true;
 
     public DateTime CreatedAtUtc { get; set; }

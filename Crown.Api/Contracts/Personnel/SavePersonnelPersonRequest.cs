@@ -12,5 +12,8 @@ public sealed class SavePersonnelPersonRequest
 
     public string? Position { get; set; }
 
+    /// <summary>Табельный номер. Пусто — не указан.</summary>
+    public string? TabNumber { get; set; }
+
     public bool IsActive { get; set; } = true;
 }

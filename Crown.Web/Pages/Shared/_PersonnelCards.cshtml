@@ -15,6 +15,10 @@
             <span class="schedule-card-time">@(p.Position ?? "—")</span>
         </div>
         <div class="schedule-card-title">@p.FullName</div>
+        @if (!string.IsNullOrWhiteSpace(p.TabNumber))
+        {
+            <div class="text-muted">таб. @p.TabNumber</div>
+        }
         @if (showOwner)
         {
             <div class="text-muted">@(string.IsNullOrWhiteSpace(p.OwnerDisplayName) ? "—" : p.OwnerDisplayName)</div>

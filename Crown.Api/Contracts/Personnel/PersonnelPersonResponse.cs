@@ -20,6 +20,8 @@ public sealed class PersonnelPersonResponse
 
     public string? Position { get; set; }
 
+    public string? TabNumber { get; set; }
+
     public bool IsActive { get; set; }
 
     public DateTime CreatedAtUtc { get; set; }

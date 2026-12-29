@@ -13,6 +13,7 @@
         aria-label="Сотрудник: @p.FullName">
         <td>@p.FullName</td>
         <td>@(p.Position ?? "—")</td>
+        <td>@(string.IsNullOrWhiteSpace(p.TabNumber) ? "—" : p.TabNumber)</td>
         @if (showOwner)
         {
             <td>@(string.IsNullOrWhiteSpace(p.OwnerDisplayName) ? "—" : p.OwnerDisplayName)</td>

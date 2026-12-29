@@ -9,7 +9,7 @@
 <script>
 (() => {
     const list = document.getElementById('violations-list');
-    const addBtn = document.getElementById('add-violation-row');
+    const addBtns = document.querySelectorAll('#sv-form .add-violation-btn');
     const actItems = @Html.Raw(actItemsJson);
     const actSearchUrl = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(actSearchUrl));
     const measurePresets = @Html.Raw(measurePresetsJson);
@@ -68,7 +68,7 @@
         });
     }
 
-    addBtn?.addEventListener('click', () => {
+    const addViolation = () => {
         const i = list.querySelectorAll('.sv-violation-row').length;
         const opts = measurePresets.map(p => `<option value="${p}">${p}</option>`).join('');
         const div = document.createElement('div');
@@ -123,7 +123,8 @@
         list.appendChild(div);
         wireMeasures(div);
         mountPickers(div);
-    });
+    };
+    addBtns.forEach(btn => btn.addEventListener('click', addViolation));
 
     document.getElementById('sv-form')?.addEventListener('submit', (e) => {
         const btn = e.submitter;

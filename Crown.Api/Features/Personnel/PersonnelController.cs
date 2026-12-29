@@ -76,6 +76,7 @@ public sealed class PersonnelController : ControllerBase
             query = query.Where(x =>
                 x.FullName.ToLower().Contains(normalizedSearch)
                 || (x.Position != null && x.Position.ToLower().Contains(normalizedSearch))
+                || (x.TabNumber != null && x.TabNumber.ToLower().Contains(normalizedSearch))
                 || (scopeOwnerId == null && _db.Users.Any(u => u.Id == x.OwnerUserId
                     && ((u.DisplayName != null && u.DisplayName.ToLower().Contains(normalizedSearch))
                         || (u.UserName != null && u.UserName.ToLower().Contains(normalizedSearch))
@@ -98,6 +99,7 @@ public sealed class PersonnelController : ControllerBase
                 OwnerUserId = x.OwnerUserId,
                 FullName = x.FullName,
                 Position = x.Position,
+                TabNumber = x.TabNumber,
                 IsActive = x.IsActive,
                 CreatedAtUtc = x.CreatedAtUtc
             })
@@ -128,7 +130,8 @@ public sealed class PersonnelController : ControllerBase
     [HttpGet("owners")]
     public async Task<ActionResult<List<PersonnelOwnerOptionResponse>>> ListOwners()
     {
-        if (!await CanManageAllPersonnelAsync())
+        // Список владельцев нужен и персоналу всех, и распорядителю табеля.
+        if (!await CanManageAllPersonnelAsync() && !await CanManageTimesheetsAsync())
         {
             return Forbid();
         }
@@ -186,6 +189,11 @@ public sealed class PersonnelController : ControllerBase
             return BadRequest(new { error = "full_name_required", message = "Укажите ФИО." });
         }
 
+        if (!TryTabNumber(request.TabNumber, out var tabError))
+        {
+            return BadRequest(new { error = "tab_number_too_long", message = tabError });
+        }
+
         if (!TryResolveOwnerForWrite(request.OwnerUserId, await CanManageAllPersonnelAsync(), out var ownerId, out var ownerError))
         {
             return BadRequest(new { error = "owner_required", message = ownerError });
@@ -202,6 +210,7 @@ public sealed class PersonnelController : ControllerBase
             OwnerUserId = ownerId,
             FullName = request.FullName.Trim(),
             Position = NormalizeOptional(request.Position),
+            TabNumber = NormalizeOptional(request.TabNumber),
             IsActive = request.IsActive,
             CreatedAtUtc = DateTime.UtcNow
         };
@@ -221,6 +230,11 @@ public sealed class PersonnelController : ControllerBase
         if (string.IsNullOrWhiteSpace(request.FullName))
         {
             return BadRequest(new { error = "full_name_required", message = "Укажите ФИО." });
+        }
+
+        if (!TryTabNumber(request.TabNumber, out var tabError))
+        {
+            return BadRequest(new { error = "tab_number_too_long", message = tabError });
         }
 
         var entity = await _db.PersonnelPeople.FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
@@ -267,6 +281,7 @@ public sealed class PersonnelController : ControllerBase
 
         entity.FullName = request.FullName.Trim();
         entity.Position = NormalizeOptional(request.Position);
+        entity.TabNumber = NormalizeOptional(request.TabNumber);
         entity.IsActive = request.IsActive;
 
         await _db.SaveChangesAsync(cancellationToken);
@@ -396,6 +411,18 @@ public sealed class PersonnelController : ControllerBase
         return result;
     }
 
+    /// <summary>Админ/диспетчер или флаг матрицы CanManageTimesheets.</summary>
+    private async Task<bool> CanManageTimesheetsAsync()
+    {
+        if (IsStaff)
+        {
+            return true;
+        }
+
+        var user = await _users.GetUserAsync(User);
+        return user is { IsActive: true, CanManageTimesheets: true };
+    }
+
     /// <summary>
     /// Владелец персонала: подразделение или бригада (мастера бригад из формы рейтинга — «Добавить»).
     /// Имя метода историческое.
@@ -432,12 +459,30 @@ public sealed class PersonnelController : ControllerBase
             OwnerDisplayName = await ResolveOwnerNameAsync(entity.OwnerUserId, cancellationToken),
             FullName = entity.FullName,
             Position = entity.Position,
+            TabNumber = entity.TabNumber,
             IsActive = entity.IsActive,
             CreatedAtUtc = entity.CreatedAtUtc
         };
 
     private static string? NormalizeOptional(string? value) =>
         string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    private static bool TryTabNumber(string? value, out string? error)
+    {
+        error = null;
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return true;
+        }
+
+        if (value.Trim().Length > 40)
+        {
+            error = "Табельный номер — не более 40 символов.";
+            return false;
+        }
+
+        return true;
+    }
 
     private Guid? GetUserId()
     {

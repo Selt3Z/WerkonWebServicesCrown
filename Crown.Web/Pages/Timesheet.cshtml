@@ -1,7 +1,7 @@
 @page "/timesheet"
 @model TimesheetModel
 @{
-    ViewData["Title"] = "Табель (Демо)";
+    ViewData["Title"] = "Табель";
     var year = Model.Year;
     var month = Model.Month;
     var days = Model.DaysInMonth;
@@ -10,6 +10,7 @@
     var next = monthStart.AddMonths(1);
     var monthLabel = monthStart.ToString("MMMM yyyy", new System.Globalization.CultureInfo("ru-RU"));
     monthLabel = char.ToUpper(monthLabel[0]) + monthLabel[1..];
+    var sheet = Model.Sheet;
 
     string PeriodHref(int y, int m, Guid? owner)
     {
@@ -24,13 +25,11 @@
 }
 
 <div class="crown-page-head">
-    <h1 class="section-title">Табель (Демо)</h1>
-    <div class="d-flex flex-wrap gap-2">
-        <button type="button" class="btn btn-outline-secondary" id="ts-fill-52" title="Витрина: заполнить ячейки локально">Заполнить 5/2</button>
-        <button type="button" class="btn btn-outline-secondary" id="ts-clear">Очистить</button>
-        <button type="button" class="btn btn-outline-secondary" id="ts-excel" disabled title="Позже">Excel</button>
+    <h1 class="section-title">Табель</h1>
+    @if (sheet is not null)
+    {
         <button type="button" class="btn btn-primary" id="ts-save">Сохранить</button>
-    </div>
+    }
 </div>
 
 <p id="ts-flash" class="text-muted small" hidden aria-live="polite"></p>
@@ -106,51 +105,34 @@
 {
     <p class="text-muted">Выберите подразделение — в строках будет его активный персонал.</p>
 }
-else if (Model.People.Count == 0)
+else if (sheet is not null && sheet.People.Count == 0)
 {
-    <p class="text-muted">Нет активного персонала. Добавьте сотрудников в разделе «Персонал» или смотрите демо-кнопки на пустой сетке ниже.</p>
+    <p class="text-muted">Нет активного персонала. Добавьте сотрудников в разделе «Персонал».</p>
 }
-
-@{
-    // Если людей нет — демо-строки, чтобы витрина не была пустой.
-    var rows = Model.People.Count > 0
-        ? Model.People.Select(p => (Id: p.Id.ToString(), Name: p.FullName, Pos: p.Position ?? "")).ToList()
-        : new List<(string Id, string Name, string Pos)>
-        {
-            ("demo-1", "Иванов И. И.", "мастер"),
-            ("demo-2", "Петров П. П.", "слесарь"),
-            ("demo-3", "Сидорова А. В.", "инженер")
-        };
-    var useDemo = Model.People.Count == 0;
-}
-
-@if (useDemo && !(Model.CanManageAll && Model.OwnerUserId is null))
-{
-    <p class="text-muted small">Демо-строки (персонал пуст) — только для показа сетки.</p>
-}
-
-@if (!(Model.CanManageAll && Model.OwnerUserId is null))
+else if (sheet is not null)
 {
     <div class="timesheet-legend mb-2">
-        <span class="text-muted small me-2">Клик по ячейке — цикл кодов:</span>
-        <span class="timesheet-chip" data-code="Я">Я явка</span>
+        <span class="text-muted small me-2">Клик по ячейке:</span>
+        <span class="timesheet-chip" data-code="1">1 дневная</span>
+        <span class="timesheet-chip" data-code="2">2 с ночными</span>
         <span class="timesheet-chip" data-code="В">В выходной</span>
-        <span class="timesheet-chip" data-code="Б">Б больничный</span>
-        <span class="timesheet-chip" data-code="ОТ">ОТ отпуск</span>
-        <span class="timesheet-chip" data-code="К">К командировка</span>
+        <span class="timesheet-chip" data-code="ДП">ДП день в пути</span>
         <span class="timesheet-chip" data-code="">пусто</span>
     </div>
+    <p class="text-muted small">Часы: мастер 9+2, смена 1 — 11, смена 2 — 4 и 7 ночных.</p>
 
     <div class="crown-table-wrap timesheet-wrap">
         <table class="table crown-table timesheet-grid" id="timesheet-grid"
-               data-year="@year" data-month="@month" data-days="@days">
+               data-year="@year" data-month="@month" data-owner="@(sheet.OwnerUserId)"
+               data-free="@(sheet.CanEditFreely ? "1" : "0")"
+               data-comment-min="@sheet.CommentMinLength">
             <thead>
             <tr>
                 <th class="timesheet-name-col">Сотрудник</th>
                 @for (var d = 1; d <= days; d++)
                 {
                     var date = new DateOnly(year, month, d);
-                    var dow = (int)date.DayOfWeek; // 0=вс
+                    var dow = (int)date.DayOfWeek;
                     var weekend = dow is 0 or 6;
                     <th class="timesheet-day @(weekend ? "timesheet-weekend" : null)"
                         title="@date.ToString("dddd", new System.Globalization.CultureInfo("ru-RU"))">
@@ -160,17 +142,26 @@ else if (Model.People.Count == 0)
                 }
                 <th class="timesheet-sum">Дни</th>
                 <th class="timesheet-sum">Часы</th>
+                <th class="timesheet-sum">Ночн.</th>
+                <th class="timesheet-sum">ДП</th>
             </tr>
             </thead>
             <tbody>
-            @foreach (var r in rows)
+            @foreach (var r in sheet.People)
             {
-                <tr data-person-id="@r.Id">
+                var byDay = r.Days.ToDictionary(x => x.Day, x => x.Code);
+                <tr data-person-id="@r.Id" data-position="@r.Position" data-norm="@(r.HasNorm ? "1" : "0")">
                     <td class="timesheet-name-col">
-                        <div class="timesheet-person-name">@r.Name</div>
-                        @if (!string.IsNullOrWhiteSpace(r.Pos))
+                        <div class="timesheet-person-name">@r.FullName</div>
+                        <div class="timesheet-person-pos text-muted">
+                            @(string.IsNullOrWhiteSpace(r.Position) ? "должность не указана" : r.Position)@if (!string.IsNullOrWhiteSpace(r.TabNumber))
+                            {
+                                <text> · @r.TabNumber</text>
+                            }
+                        </div>
+                        @if (!r.HasNorm)
                         {
-                            <div class="timesheet-person-pos text-muted">@r.Pos</div>
+                            <div class="text-danger small">нет нормы часов</div>
                         }
                     </td>
                     @for (var d = 1; d <= days; d++)
@@ -178,98 +169,135 @@ else if (Model.People.Count == 0)
                         var date = new DateOnly(year, month, d);
                         var dow = (int)date.DayOfWeek;
                         var weekend = dow is 0 or 6;
+                        var code = byDay.GetValueOrDefault(d) ?? "";
                         <td class="timesheet-cell @(weekend ? "timesheet-weekend" : null)"
-                            data-day="@d" tabindex="0" role="button" aria-label="@r.Name, день @d"></td>
+                            data-day="@d" data-code="@code" data-saved="@code"
+                            tabindex="0" role="button" aria-label="@r.FullName, день @d">@code</td>
                     }
                     <td class="timesheet-sum timesheet-sum-days">0</td>
                     <td class="timesheet-sum timesheet-sum-hours">0</td>
+                    <td class="timesheet-sum timesheet-sum-night">0</td>
+                    <td class="timesheet-sum timesheet-sum-trip">0</td>
                 </tr>
             }
             </tbody>
         </table>
     </div>
+
+    @if (sheet.Changes.Count > 0)
+    {
+        <h2 class="section-title mt-3">История правок</h2>
+        <ul class="small text-muted">
+            @foreach (var c in sheet.Changes)
+            {
+                <li>
+                    @c.WorkDate.ToString("dd.MM") @c.FullName:
+                    @(string.IsNullOrEmpty(c.OldCode) ? "пусто" : c.OldCode)
+                    →
+                    @(string.IsNullOrEmpty(c.NewCode) ? "пусто" : c.NewCode)
+                    @if (!string.IsNullOrWhiteSpace(c.Comment))
+                    {
+                        <text> — @c.Comment</text>
+                    }
+                    <text> (@c.ChangedBy)</text>
+                </li>
+            }
+        </ul>
+    }
 }
+
+@Html.AntiForgeryToken()
 
 <script>
 (function () {
   var grid = document.getElementById('timesheet-grid');
   if (!grid) return;
 
-  // Цикл кодов: пусто → Я(8) → В → Б → ОТ → К → пусто
-  var CYCLE = [
-    { code: '', hours: null },
-    { code: 'Я', hours: 8 },
-    { code: 'В', hours: null },
-    { code: 'Б', hours: null },
-    { code: 'ОТ', hours: null },
-    { code: 'К', hours: null }
-  ];
-
+  var CYCLE = ['', '1', '2', 'В', 'ДП'];
+  var freely = grid.dataset.free === '1';
+  var commentMin = +grid.dataset.commentMin || 15;
   var flashTimer;
+
   function toast(msg) {
     var el = document.getElementById('ts-flash');
     if (!el) return;
     el.hidden = false;
     el.textContent = msg;
     clearTimeout(flashTimer);
-    flashTimer = setTimeout(function () { el.hidden = true; }, 2800);
+    flashTimer = setTimeout(function () { el.hidden = true; }, 3200);
+  }
+
+  // Те же нормы, что на сервере: мастер 9+2, смена 1 — 11, смена 2 — 4+7.
+  function hoursOf(position, code) {
+    if (code !== '1' && code !== '2') return { day: 0, night: 0 };
+    var p = (position || '').toLowerCase();
+    if (p.indexOf('мастер') >= 0) return { day: 9, night: 2 };
+    if (p.indexOf('бурильщик') >= 0 || p.indexOf('машинист') >= 0) {
+      return code === '1' ? { day: 11, night: 0 } : { day: 4, night: 7 };
+    }
+    return { day: 0, night: 0 };
   }
 
   function paint(cell) {
     var code = cell.dataset.code || '';
-    var hours = cell.dataset.hours;
+    cell.textContent = code;
     cell.classList.toggle('timesheet-has', !!code);
-    cell.classList.toggle('timesheet-code-ya', code === 'Я');
-    cell.classList.toggle('timesheet-code-off', code === 'В' || code === 'Б' || code === 'ОТ' || code === 'К');
-    if (!code) {
-      cell.innerHTML = '';
-      return;
-    }
-    var h = hours && code === 'Я' ? '<span class="timesheet-h">' + hours + '</span>' : '';
-    cell.innerHTML = '<span class="timesheet-c">' + code + '</span>' + h;
-  }
-
-  function setCell(cell, code, hours) {
-    cell.dataset.code = code || '';
-    if (hours == null || hours === '') delete cell.dataset.hours;
-    else cell.dataset.hours = String(hours);
-    paint(cell);
-  }
-
-  function nextState(cell) {
-    var code = cell.dataset.code || '';
-    var i = 0;
-    for (var n = 0; n < CYCLE.length; n++) {
-      if (CYCLE[n].code === code) { i = n; break; }
-    }
-    var n2 = CYCLE[(i + 1) % CYCLE.length];
-    setCell(cell, n2.code, n2.hours);
+    cell.classList.toggle('timesheet-code-shift', code === '1' || code === '2');
+    cell.classList.toggle('timesheet-code-off', code === 'В' || code === 'ДП');
   }
 
   function recount(row) {
-    var days = 0, hours = 0;
+    var days = 0, hours = 0, night = 0, trip = 0;
+    var position = row.dataset.position || '';
     row.querySelectorAll('.timesheet-cell').forEach(function (c) {
       var code = c.dataset.code || '';
-      if (code === 'Я') {
+      if (code === '1' || code === '2') {
         days++;
-        hours += parseFloat(c.dataset.hours || '0') || 0;
+        var h = hoursOf(position, code);
+        hours += h.day + h.night;
+        night += h.night;
+      } else if (code === 'ДП') {
+        trip++;
       }
     });
-    var dEl = row.querySelector('.timesheet-sum-days');
-    var hEl = row.querySelector('.timesheet-sum-hours');
-    if (dEl) dEl.textContent = String(days);
-    if (hEl) hEl.textContent = String(hours);
+    row.querySelector('.timesheet-sum-days').textContent = String(days);
+    row.querySelector('.timesheet-sum-hours').textContent = String(hours);
+    row.querySelector('.timesheet-sum-night').textContent = String(night);
+    row.querySelector('.timesheet-sum-trip').textContent = String(trip);
   }
 
-  function recountAll() {
-    grid.querySelectorAll('tbody tr').forEach(recount);
+  function nextCode(cell, hasNorm) {
+    var code = cell.dataset.code || '';
+    var i = CYCLE.indexOf(code);
+    if (i < 0) i = 0;
+    var next = CYCLE[(i + 1) % CYCLE.length];
+    // Без нормы смены недоступны, иначе цикл застревает на пустой ячейке и нельзя поставить В или ДП.
+    if (!hasNorm && (next === '1' || next === '2')) {
+      return 'В';
+    }
+    return next;
   }
+
+  function apply(cell) {
+    var row = cell.closest('tr');
+    var hasNorm = row.dataset.norm === '1';
+    var next = nextCode(cell, hasNorm);
+    if ((next === '1' || next === '2') && !hasNorm) {
+      toast('Сначала укажите должность: мастер, бурильщик, помощник бурильщика или машинист.');
+      return;
+    }
+    cell.dataset.code = next;
+    paint(cell);
+    recount(row);
+  }
+
+  grid.querySelectorAll('.timesheet-cell').forEach(paint);
+  grid.querySelectorAll('tbody tr').forEach(recount);
 
   grid.addEventListener('click', function (e) {
     var cell = e.target.closest('.timesheet-cell');
     if (!cell || !grid.contains(cell)) return;
-    nextState(cell);
-    recount(cell.closest('tr'));
+    apply(cell);
   });
 
   grid.addEventListener('keydown', function (e) {
@@ -277,38 +305,69 @@ else if (Model.People.Count == 0)
     var cell = e.target.closest('.timesheet-cell');
     if (!cell) return;
     e.preventDefault();
-    nextState(cell);
-    recount(cell.closest('tr'));
+    apply(cell);
   });
 
-  // Заполнить 5/2: будни Я/8, сб-вс В — только локально
-  document.getElementById('ts-fill-52')?.addEventListener('click', function () {
-    var year = +grid.dataset.year;
-    var month = +grid.dataset.month;
-    grid.querySelectorAll('tbody tr').forEach(function (row) {
-      row.querySelectorAll('.timesheet-cell').forEach(function (cell) {
-        var d = +cell.dataset.day;
-        var dow = new Date(year, month - 1, d).getDay(); // 0 вс
-        if (dow === 0 || dow === 6) setCell(cell, 'В', null);
-        else setCell(cell, 'Я', 8);
+  document.getElementById('ts-save')?.addEventListener('click', async function () {
+    var marks = [];
+    var needsComment = false;
+    var rows = grid.querySelectorAll('tbody tr');
+    for (var r = 0; r < rows.length; r++) {
+      var cells = rows[r].querySelectorAll('.timesheet-cell');
+      for (var i = 0; i < cells.length; i++) {
+        var cell = cells[i];
+        var code = cell.dataset.code || '';
+        var saved = cell.dataset.saved || '';
+        if (code === saved) continue;
+        // Мастер правит уже сохранённую отметку только с комментарием. Первичная отметка — без него.
+        if (!freely && saved) needsComment = true;
+        marks.push({
+          personId: rows[r].dataset.personId,
+          day: +cell.dataset.day,
+          code: code,
+          comment: null,
+          saved: saved
+        });
+      }
+    }
+    if (marks.length === 0) {
+      toast('Изменений нет.');
+      return;
+    }
+    if (needsComment) {
+      var comment = window.prompt('Комментарий к исправлению, не короче ' + commentMin + ' символов:');
+      if (comment == null) return;
+      comment = comment.trim();
+      if (comment.length < commentMin) {
+        toast('Комментарий короче ' + commentMin + ' символов.');
+        return;
+      }
+      marks.forEach(function (m) {
+        if (m.saved) m.comment = comment;
       });
-      recount(row);
+    }
+    marks.forEach(function (m) { delete m.saved; });
+    var token = document.querySelector('input[name="__RequestVerificationToken"]')?.value;
+    var res = await fetch('?handler=Save', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: {
+        'Content-Type': 'application/json',
+        'RequestVerificationToken': token || ''
+      },
+      body: JSON.stringify({
+        ownerUserId: grid.dataset.owner,
+        year: +grid.dataset.year,
+        month: +grid.dataset.month,
+        marks: marks
+      })
     });
-    toast('Заполнено по 5/2 (только в браузере).');
+    if (!res.ok) {
+      var err = await res.json().catch(function () { return null; });
+      toast((err && err.error) || 'Не удалось сохранить.');
+      return;
+    }
+    location.reload();
   });
-
-  document.getElementById('ts-clear')?.addEventListener('click', function () {
-    grid.querySelectorAll('.timesheet-cell').forEach(function (cell) {
-      setCell(cell, '', null);
-    });
-    recountAll();
-    toast('Очищено (только в браузере).');
-  });
-
-  document.getElementById('ts-save')?.addEventListener('click', function () {
-    toast('Витрина: сохранение в БД пока отключено.');
-  });
-
-  recountAll();
 })();
 </script>

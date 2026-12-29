@@ -106,7 +106,13 @@ public static class ApiErrorTranslator
         ["spreadsheet_import_file_too_large"] = "Файл слишком большой.",
         ["spreadsheet_import_xls_not_supported"] = "Формат .xls не поддерживается. Сохраните файл как .xlsx.",
         ["spreadsheet_import_no_data"] = "В файле нет строк с вопросами.",
-        ["spreadsheet_import_too_many_rows"] = "В файле слишком много строк."
+        ["spreadsheet_import_too_many_rows"] = "В файле слишком много строк.",
+        ["tab_number_too_long"] = "Табельный номер — не более 40 символов.",
+        ["timesheet_period"] = "Укажите месяц.",
+        ["timesheet_person"] = "Сотрудник не из этого списка.",
+        ["timesheet_day"] = "Некорректный день.",
+        ["timesheet_code"] = "Допустимы 1, 2, В и ДП.",
+        ["timesheet_comment"] = "Чтобы изменить отметку, напишите комментарий не короче 15 символов."
     };
 
     public static string Translate(string? code) =>

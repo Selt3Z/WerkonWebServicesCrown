@@ -44,7 +44,7 @@
 
 @{
     var showOwner = Model.CanManageAll && Model.OwnerUserId is null;
-    var colCount = showOwner ? 3 : 2;
+    var colCount = showOwner ? 5 : 4;
     var listPartial = (Model.Items, showOwner, showOwner);
 }
 
@@ -55,7 +55,7 @@
         }
         <div class="filter-field filter-field-inline filter-field-search">
             <label class="form-label" for="pers-q">Поиск</label>
-            <input id="pers-q" class="form-control" type="search" name="q" value="@Model.Q" placeholder="@(showOwner ? "ФИО, должность или подразделение" : "ФИО или должность")" />
+            <input id="pers-q" class="form-control" type="search" name="q" value="@Model.Q" placeholder="@(showOwner ? "ФИО, должность, таб. № или подразделение" : "ФИО, должность или таб. №")" />
         </div>
     </form>
 
@@ -81,6 +81,7 @@
             <tr>
                 <th>ФИО</th>
                 <th>Должность</th>
+                <th>Таб. №</th>
                 @if (showOwner)
                 {
                     <th>Подразделение</th>

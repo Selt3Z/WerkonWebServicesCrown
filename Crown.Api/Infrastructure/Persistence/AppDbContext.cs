@@ -40,6 +40,8 @@ public sealed class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRo
     public DbSet<StoppageActItem> StoppageActItems => Set<StoppageActItem>();
     public DbSet<StoppageWorkItem> StoppageWorkItems => Set<StoppageWorkItem>();
     public DbSet<PersonnelPerson> PersonnelPeople => Set<PersonnelPerson>();
+    public DbSet<TimesheetMark> TimesheetMarks => Set<TimesheetMark>();
+    public DbSet<TimesheetMarkChange> TimesheetMarkChanges => Set<TimesheetMarkChange>();
     public DbSet<BrigadeInspection> BrigadeInspections => Set<BrigadeInspection>();
     public DbSet<BrigadeInspectionRemark> BrigadeInspectionRemarks => Set<BrigadeInspectionRemark>();
     public DbSet<SupervisorVisit> SupervisorVisits => Set<SupervisorVisit>();
@@ -245,6 +247,8 @@ public sealed class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRo
             entity.Property(x => x.CanViewSummary).HasDefaultValue(false);
             entity.Property(x => x.CanViewAllRequests).HasDefaultValue(false);
             entity.Property(x => x.CanManageAllPersonnel).HasDefaultValue(false);
+            entity.Property(x => x.CanFillTimesheet).HasDefaultValue(false);
+            entity.Property(x => x.CanManageTimesheets).HasDefaultValue(false);
             entity.Property(x => x.CanViewBrigadeRating).HasDefaultValue(false);
             entity.Property(x => x.CanOperateBrigadeRating).HasDefaultValue(false);
             entity.Property(x => x.DocumentationEnabled).HasDefaultValue(true);
@@ -531,12 +535,35 @@ public sealed class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRo
         {
             entity.Property(x => x.FullName).HasMaxLength(200).IsRequired();
             entity.Property(x => x.Position).HasMaxLength(200);
+            entity.Property(x => x.TabNumber).HasMaxLength(40);
             entity.HasIndex(x => x.OwnerUserId);
             entity.HasIndex(x => x.FullName);
             entity.HasIndex(x => x.IsActive);
             entity.HasOne<ApplicationUser>()
                 .WithMany()
                 .HasForeignKey(x => x.OwnerUserId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<TimesheetMark>(entity =>
+        {
+            entity.Property(x => x.Code).HasMaxLength(8).IsRequired();
+            entity.HasIndex(x => new { x.PersonId, x.WorkDate }).IsUnique();
+            entity.HasOne<PersonnelPerson>()
+                .WithMany()
+                .HasForeignKey(x => x.PersonId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<TimesheetMarkChange>(entity =>
+        {
+            entity.Property(x => x.OldCode).HasMaxLength(8);
+            entity.Property(x => x.NewCode).HasMaxLength(8);
+            entity.Property(x => x.Comment).HasMaxLength(500);
+            entity.HasIndex(x => new { x.PersonId, x.WorkDate });
+            entity.HasOne<PersonnelPerson>()
+                .WithMany()
+                .HasForeignKey(x => x.PersonId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
 

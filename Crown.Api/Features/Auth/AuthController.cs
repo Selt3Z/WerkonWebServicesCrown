@@ -138,6 +138,8 @@ public sealed class AuthController : ControllerBase
             CanViewSummary = user.CanViewSummary,
             CanViewAllRequests = user.CanViewAllRequests,
             CanManageAllPersonnel = user.CanManageAllPersonnel,
+            CanFillTimesheet = user.CanFillTimesheet,
+            CanManageTimesheets = user.CanManageTimesheets,
             CanViewBrigadeRating = user.CanViewBrigadeRating,
             CanOperateBrigadeRating = user.CanOperateBrigadeRating,
             DocumentationEnabled = user.DocumentationEnabled

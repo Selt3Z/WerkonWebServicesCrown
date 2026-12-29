@@ -92,6 +92,8 @@ public sealed class DepartmentPermissionsController : ControllerBase
             user.CanViewSummary = row.CanViewSummary;
             user.CanViewAllRequests = row.CanViewAllRequests;
             user.CanManageAllPersonnel = row.CanManageAllPersonnel;
+            user.CanFillTimesheet = row.CanFillTimesheet;
+            user.CanManageTimesheets = row.CanManageTimesheets;
             user.CanViewBrigadeRating = row.CanViewBrigadeRating;
             user.CanOperateBrigadeRating = row.CanOperateBrigadeRating;
             user.DocumentationEnabled = row.DocumentationEnabled;
@@ -117,6 +119,8 @@ public sealed class DepartmentPermissionsController : ControllerBase
         || user.CanViewSummary != row.CanViewSummary
         || user.CanViewAllRequests != row.CanViewAllRequests
         || user.CanManageAllPersonnel != row.CanManageAllPersonnel
+        || user.CanFillTimesheet != row.CanFillTimesheet
+        || user.CanManageTimesheets != row.CanManageTimesheets
         || user.CanViewBrigadeRating != row.CanViewBrigadeRating
         || user.CanOperateBrigadeRating != row.CanOperateBrigadeRating
         || user.DocumentationEnabled != row.DocumentationEnabled;
@@ -153,6 +157,8 @@ public sealed class DepartmentPermissionsController : ControllerBase
         CanViewSummary = x.CanViewSummary,
         CanViewAllRequests = x.CanViewAllRequests,
         CanManageAllPersonnel = x.CanManageAllPersonnel,
+        CanFillTimesheet = x.CanFillTimesheet,
+        CanManageTimesheets = x.CanManageTimesheets,
         CanViewBrigadeRating = x.CanViewBrigadeRating,
         CanOperateBrigadeRating = x.CanOperateBrigadeRating,
         DocumentationEnabled = x.DocumentationEnabled

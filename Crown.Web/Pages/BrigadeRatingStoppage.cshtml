@@ -464,7 +464,7 @@
             </label>
             <div class="d-flex gap-2">
                 <a class="btn btn-outline-secondary btn-sm" href="/brigade-rating/act-items">Справочник</a>
-                <button type="button" class="btn btn-outline-secondary btn-sm" id="add-remark-row">+ нарушение</button>
+                <button type="button" class="btn btn-outline-secondary btn-sm add-remark-btn" id="add-remark-row">+ нарушение</button>
             </div>
         </div>
         <div id="remarks-list" class="sv-violations-list">
@@ -512,7 +512,7 @@
         </div>
     </div>
 
-    <div class="crown-form-actions">
+    <div class="crown-form-actions entry-form-actions">
         <button type="submit" class="btn btn-save btn-lg">СОХРАНИТЬ</button>
         <button type="button" class="btn btn-outline-secondary btn-lg" id="clear-form">Очистить форму</button>
         <a class="btn btn-outline-secondary btn-lg" id="cancel-link" href="@Model.CancelUrl">Отмена</a>
@@ -522,6 +522,7 @@
                     class="btn btn-outline-danger btn-lg"
                     data-confirm="Удалить эту запись безвозвратно?">Удалить</button>
         }
+        <button type="button" class="btn btn-outline-secondary btn-sm add-remark-btn ms-auto">+ нарушение</button>
     </div>
 </form>
 
@@ -535,7 +536,7 @@
     const ADD = '__add__'; // value пункта «Добавить» в селектах персонала
     const form = document.getElementById('entry-form');
     const list = document.getElementById('remarks-list');
-    const addBtn = document.getElementById('add-remark-row');
+    const addBtns = document.querySelectorAll('.add-remark-btn');
     const actItems = @Html.Raw(actItemsJson);
     const workItems = @Html.Raw(workItemsJson);
     const actSearchUrl = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(actSearchUrl));
@@ -894,7 +895,7 @@
         // Новая пустая строка всегда без «Устранено». Прошлая дата отмечает только уже существующие.
     }
 
-    addBtn.addEventListener('click', addRow);
+    addBtns.forEach(btn => btn.addEventListener('click', addRow));
     list.querySelectorAll('.sv-violation-row').forEach(wireRow);
     $('report-date')?.addEventListener('change', markAllResolvedIfPastDate);
     $('fix-date')?.addEventListener('change', markAllResolvedIfPastDate);
